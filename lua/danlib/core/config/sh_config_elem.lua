@@ -8,16 +8,11 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
  
 
@@ -152,30 +147,6 @@ DanLib.Config.Materials = {
     ['corner_512']      = Material('gui/corner512'),
 }
 
--- Configuration of chat types
--- This section defines the message types and their colours for chat.
-DanLib.BaseConfig.ChatType = DanLib.BaseConfig.ChatType or { }
-DanLib.BaseConfig.ChatType = {
-    NONE_COLOR = color_white, -- Colour for an empty message
-
-    SUCCESS_MSG = 'Successfully', -- Success message
-    SUCCESS_COLOR = Color(83, 199, 0), -- Colour for success message
-
-    WARNING_MSG = 'Attention', -- Warning message
-    WARNING_COLOR = Color(255, 129, 56), -- Colour for warning message
-
-    ERROR_MSG = 'Mistake', -- Error message
-    ERROR_COLOR = Color(255, 69, 0), -- Colour of the error message
-
-    MESSAGES_TYPE = { 
-        NONE = 0 --[[ No message ]], 
-        SUCCESS = 1 --[[ Successful message ]], 
-        WARNING = 2 --[[ Warning message ]], 
-        ERROR = 3 --[[ Error message ]], 
-        RP = 4 --[[ RP message ]],
-    }
-}
-
 -- Constants for message types
 DANLIB_TYPE_DEBUG = 0 -- Debug type
 DANLIB_TYPE_INFO = 1 -- Information type
@@ -299,67 +270,111 @@ DanLib.BaseConfig.EntityTypesFunc['default_menu'] = {
     end
 }
 
--- Initialising the textbook configuration in the base configuration
-DanLib.BaseConfig.Tutorials = DanLib.BaseConfig.Tutorials or { }
+-- Tutorial config
+-- Set Tutorials.DanLib.Enabled to false to disable the built-in guide.
+-- Set Enabled = false on one course to skip only that course. Removing a
+-- course is safe too: remaining courses keep their Order and event keys.
+-- Each step Key is referenced by the matching UI event; edit Text freely.
 DanLib.BaseConfig.Tutorials = {
-    [1] = {
-        -- The title of the first textbook
-        Title = 'Fundamentals',
-        -- Textbook steps
-        Steps = {
-            [1] = 'Open the menu. To do this, simply type the command (! /) danlibmenu into the game chat. If you see this, re-enter the menu after resetting the tutorial.',
-            [2] = 'Great! You have completed the first step by opening the menu. Do not close the menu until the chapter is completely finished! If you close the menu, you will have to go through the chapter steps all over again!\n\nIf you want to go through the whole course again, click on Help => TUTORIAL, then confirm and the whole process will be reset, then re-enter the menu.',
-            [3] = 'Also for convenience, whenever DanLib updates are released, you will be notified that a new version has been released and new chapters will appear to make it easier for you to learn.\n\nNote that this window displays the entire process in the upper right corner and the chapter description in the upper left corner.',
-            [4] = 'All right! Now we can get down to business!\n\nPress "Further" to get started.'
-        },
-        -- Indicates that you can proceed to the next step
-        Further = true
-    },
-    [2] = { 
-        Title = 'Dashboard',
-        Steps = {
-            [1] = "There's nothing here =) But there will be a lot of interesting stuff here soon.\n\nGo to the ‘Chat Commands’ page.",
-        },
-        Further = false
-    },
-    [3] = { 
-        Title = 'Chat Commands',
-        Steps = {
-            [1] = 'This page displays all chat commands registered in DanLib, with descriptions.\n\nTo copy a command, click on the icon on the right.',
-            [2] = 'This way, you can easily copy to the clipboard and then paste into the in-game chat.\n\nYou can also use the input line to quickly search for a command by keyword.\n\nGo to the ‘Modules’ page to continue.'
-        },
-        Further = false
-    },
-    [4] = { 
-        Title = 'Modules',
-        Steps = {
-            [1] = 'Great. On this page you will be able to view all available modules on your server. As well as modules that you can add to your server by clicking on the link provided.\n\nHover over and then click on any available module',
-            [2] = "In the window that opens you can see who is the author, the author's name, and his SteamID 64, as well as the description and version of the module.\n\nYou can also copy the data by clicking on one of the above descriptions.",
-            [3] = 'To close the window, click on any empty space.\n\nYou can also check if the module has been updated. To do this, click on the ‘Update’ button in the upper right corner.',
-            [4] = "Oh, great! That's taken care of. Let's get to the most important part, which is customizing the menus and modules.\n\nGo to the ‘Settings’ page to continue.",
-        },
-        Further = false
-    },
-    [5] = { 
-        Title = 'Settings',
-        Steps = {
-            [1] = 'At the top there is a panel with a brief description of the page and two buttons {color: 67, 156, 242}Save{/color:} and {color:209, 53, 62}Cancel{/color:}.\n\nAt the bottom there is a navigation bar. It contains tabs of modules, between which you can switch. In the tabs themselves, if you look at them, you can see the module description and version.\n\nAfter selecting the desired module, the configuration page appears.\n\nOn the left is the name and description, on the right is a field for Input, Checkbox and so on, as well as a button to reset. When the selected field is changed, the {color: 67, 156, 242}Save{/color:} and {color: 209, 53, 62}Cancel{/color:} buttons are unblocked, and a notification appears on the bottom left, where you can click on it and it will show you where the changes have been made.\n\nPerform the first setup and save the configuration. To continue.',
-            [2] = "Okay. Let's briefly go through the default settings.\n\n– {color: 255, 165, 0}Tag{/color:} is mainly used for notification in game chat, console. There is no need to use other somvols such as []/‘|<>,’ and so on. It is always written at the beginning of a message.\n\n– {color: 255, 165, 0}Chat Command{/color:} opens the main menu. The default command is `danlibmenu`. You don't need to use the symbology above here either. The defaults are / and !\n\n– {color: 255, 165, 0}Currency symbol{/color:}/{color: 255, 165, 0}Website{/color:}/{color: 255, 165, 0}discor link{/color:} can be omitted.\n\n– {color: 255, 165, 0}Debugging{/color:} notice appears in the middle at the bottom of the screen. Good for when you are testing scripts.\n\n– {color: 255, 165, 0}Languages{/color:}/{color: 255, 165, 0}Themes{/color:}/{color: 255, 165, 0}Open Menu{/color:} is an obvious one in itself.\n\n– {color: 255, 165, 0}NPC{/color:}, when you open the window you will see a button, clicking on it will create a new NPC and you can customise it - animations/name/model and functions it performs. To use it, use the tool.\n\n– {color: 255, 165, 0}Ranks{/color:} is one of the most important systems that allows you to use ranks to limit the use of systems. It is quite easy to set up. By default there are only 3 of them (Owner, Staff, Member). It is also quite easy to configure.\n\n– {color: 255, 165, 0}Logs{/color:} system that allows you to enter a log and send it to discord. It is also quite easy to set up.\n\n{font: danlib_font_16}{color: 0, 151, 230}You can read more information on the website.{/color:}{/font:}\n\nThat's a good place to end it. Go to the `Help` page to continue.",
-        },
-        Further = false
-    },
-    [6] = { 
-        Title = 'Help',
-        Steps = {
-            [1] = 'This is where you can get help. In particular, links to read the documentation or join a guild.\n\nIf you want to contribute, you can go to the {color: 0, 151, 230}site{/color:} => {color: 0, 151, 230}login{/color:} => {color: 0, 151, 230}contribute{/color:} => {color: 0, 151, 230}report{/color:} => {color: 0, 151, 230}copy the unique key{/color:} => on the server open menu (chat command {color: 255, 140, 0}!ddi_contribution{/color:} - only available to Owner) and paste it into the input field, then click save. This will create a script report and send it to the developer.\n\nAlso, if you forget something important while going through the tutorial, you can always come back here and reload the tutorial to start it again.'
-        },
-        Further = true
-    },
-    [7] = { 
-        Title = 'Conclusion',
-        Steps = {
-            [1] = "That's great! You have completed the short tutorial!\n\nNow you have the opportunity to customise everything to your liking. Don't be afraid to experiment!\n\n{color: 251, 197, 49}Good luck with your project!{/color:}"
-        },
-        Further = true
+    DanLib = {
+        Enabled = true,
+        Courses = {
+            fundamentals = {
+                Enabled = true,
+                Order = 10,
+                Title = 'DanLib basics',
+                ManualAdvance = true,
+                Steps = {
+                    {
+                        Key = 'menu_opened',
+                        Text = 'The DanLib menu is open. This guide walks through its main pages. The chapter title and progress bar are shown above.'
+                    },
+                    {
+                        Key = 'read_this_guide',
+                        Text = 'Follow each instruction before changing pages. Some steps advance when you visit a page or use a control; others use the Further button. Closing the menu pauses the current chapter.'
+                    },
+                    {
+                        Key = 'restart_the_guide',
+                        Text = 'To replay the guide, open Help, choose Tutorial, and confirm the reset. The walkthrough will start again from its first chapter.'
+                    },
+                    {
+                        Key = 'begin_the_tour',
+                        Text = 'Select Further to begin. The next chapters cover the Dashboard, Chat Commands, Settings, and Help.'
+                    }
+                }
+            },
+            dashboard = {
+                Enabled = true,
+                Order = 20,
+                Title = 'Dashboard',
+                Steps = {
+                    {
+                        Key = 'chat_commands_opened',
+                        Text = 'The Dashboard is the menu overview. A new server may have little activity to show here. Open Chat Commands in the navigation to see commands registered with DanLib.'
+                    }
+                }
+            },
+            chat_commands = {
+                Enabled = true,
+                Order = 30,
+                Title = 'Chat Commands',
+                Steps = {
+                    {
+                        Key = 'copy_command',
+                        Text = 'This page lists registered chat commands and their descriptions. Click the copy icon beside a command to copy its name to your clipboard.'
+                    },
+                    {
+                        Key = 'open_settings',
+                        Text = 'Use the search field to filter the list. After copying a command, open Settings in the navigation to continue.'
+                    },
+                }
+            },
+            settings = {
+                Enabled = true,
+                Order = 50,
+                Title = 'Settings',
+                Steps = {
+                    {
+                        Key = 'open_module_details',
+                        Text = 'Right-click any Settings tab to view its module information: author, SteamID64, name, installed and latest versions, and description. The latest version is refreshed automatically when Settings opens.'
+                    },
+                    {
+                        Key = 'save_settings',
+                        Text = 'Settings are grouped into tabs. Changing an option enables Save and Cancel. Save applies your changes; Cancel discards unsaved changes. Click Save after reviewing the page.'
+                    },
+                    {
+                        Key = 'open_help',
+                        Text = 'Other settings include ranks, NPCs, languages, themes, and logs. Log and webhook setup is optional. Open Help when you are ready to see documentation and support links.'
+                    }
+                }
+            },
+            help = {
+                Enabled = true,
+                Order = 60,
+                Title = 'Help',
+                ManualAdvance = true,
+                NextText = 'Further',
+                Steps = {
+                    {
+                        Key = 'review_help',
+                        Text = 'Help contains links to documentation and community support. Choose Tutorial here to reset and replay the guide. Select Further when you are ready to finish.'
+                    }
+                }
+            },
+            conclusion = {
+                Enabled = true,
+                Order = 70,
+                Title = 'Finished',
+                ManualAdvance = true,
+                NextText = 'Close',
+                HideSkip = true,
+                Steps = {
+                    {
+                        Key = 'menu_closed',
+                        Text = 'You have reached the end of the DanLib walkthrough. Select More details to open the documentation, or choose Close to finish. You can replay the tutorial from {url:https://ddi-docs.site/}Help{/url}.'
+                    }
+                }
+            }
+        }
     }
 }

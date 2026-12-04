@@ -2,22 +2,17 @@
  *   @addon         DanLib
  *   @component     Main Manu
  *   @license       MIT License
- *   @version       2.0.1
+ *   @version       2.0.3
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -28,19 +23,20 @@ local DCookieUtils = DanLib.CookieUtils
 local DCustomUtils = DanLib.CustomUtils.Create
 local DTable = DanLib.Table
 local DTimer = DanLib.Timer
-local ui = DanLib.UI
 local DUtils = DanLib.Utils
+local DNet = DanLib.Net
 
 local _IsValid = IsValid
 local _pairs = pairs
 local _ipairs = ipairs
-local _mathMin = math.min
 local _mathMax = math.max
 local _mathClamp = math.Clamp
 local _CurTime = CurTime
 local _osDate = os.date
 local _osTime = os.time
 local _type = type
+local _tostring = tostring
+local _tonumber = tonumber
 local _ErrorNoHalt = ErrorNoHalt
 local _drawSimpleText = draw.SimpleText
 
@@ -48,16 +44,18 @@ local _drawSimpleText = draw.SimpleText
 local CONSTANTS = {
     WIDTH = DBase:GetSize(1000),
     HEIGHT = DBase:GetSize(620),
-    NEWS_SIZE = DBase:GetSize(300),
     SAVE_POPUP_WIDTH = 300,
     SAVE_POPUP_HEIGHT = 80,
     ANIM_DURATION = 0.3,
+    PAGE_SWITCH_FADE_ALPHA = 220,
+    PAGE_SWITCH_FADE_OUT = 0.08,
+    PAGE_SWITCH_FADE_IN = 0.12,
 }
 
 -- Page caching
 local PageCache = {
     sorted = nil,
-    version = 0
+    indexByPage = nil
 }
 
 -- Getting a sorted list of pages
@@ -66,27 +64,39 @@ function PageCache:Get()
         return self.sorted
     end
     
-    self.sorted = { }
+    local sorted = { }
+    local sortKeys = { }
     for _, page in _pairs(DanLib.Pages) do
-        DTable:Add(self.sorted, page)
+        sorted[#sorted + 1] = page
+        sortKeys[page] = {
+            order = page:GetOrder(),
+            name = page:GetName()
+        }
     end
     
-    DTable:Sort(self.sorted, function(a, b)
-        local orderA = a:GetOrder()
-        local orderB = b:GetOrder()
-        if (orderA == orderB) then
-            return a:GetName() < b:GetName()
+    DTable:Sort(sorted, function(a, b)
+        local keyA = sortKeys[a]
+        local keyB = sortKeys[b]
+        if (keyA.order == keyB.order) then
+            return keyA.name < keyB.name
         end
-        return orderA < orderB
+        return keyA.order < keyB.order
     end)
+
+    local indexByPage = { }
+    for index, page in _ipairs(sorted) do
+        indexByPage[page] = index
+    end
     
-    return self.sorted
+    self.sorted = sorted
+    self.indexByPage = indexByPage
+    return sorted
 end
 
 -- Disabling the cache when adding a new page
 function PageCache:Invalidate()
     self.sorted = nil
-    self.version = self.version + 1
+    self.indexByPage = nil
 end
 
 -- A hook to register a new page
@@ -110,7 +120,6 @@ function MenuBuilder:CreateMainFrame()
     MainMenu:ApplyAttenuation()
     MainMenu:ApplyBlur(2, 2)
     MainMenu:ApplyBackground(Color(14, 22, 33, 180))
-    
     return MainMenu
 end
 
@@ -128,30 +137,74 @@ function MenuBuilder:CreateHeader(parent)
     return header
 end
 
---- Creating seasonal effects
-function MenuBuilder:CreateSeasonalEffects(parent)
-    if (not DanLib.USERCONFIG.BASE.ShowParticles) then
+-- Creating seasonal effects
+function MenuBuilder:CreateSeasonalEffects(parent, enabled)
+    if (not _IsValid(parent)) then
         return
+    end
+
+    if (enabled == nil) then
+        enabled = DanLib.USERCONFIG.BASE.ShowParticles
+    end
+
+    local effectPanel = parent.SeasonalEffects
+    if (not enabled) then
+        if (_IsValid(effectPanel)) then
+            effectPanel:Remove()
+        end
+        parent.SeasonalEffects = nil
+        return
+    end
+
+    if (_IsValid(effectPanel)) then
+        return effectPanel
     end
     
     local month = _osDate('!*t', _osTime()).month
     if (month == 12 or month == 1 or month == 2) then
-        DBase.CreateSnowPanel(parent)
+        parent.SeasonalEffects = DBase.CreateSnowPanel(parent)
     else
-        DBase.CreateLinePanel(parent)
+        parent.SeasonalEffects = DBase.CreateLinePanel(parent)
     end
+
+    if (_IsValid(parent.SeasonalEffects)) then
+        parent.SeasonalEffects:SetZPos(-100)
+    end
+
+    return parent.SeasonalEffects
 end
 
 -- Creating the main container
 function MenuBuilder:CreateContainer(parent)
     local Container = DCustomUtils(parent)
+    local shadow = DanLib.DrawShadow
+    local shadowCacheID = 'DanLib.BaseMenu.Container'
+    local shadowCacheState = { }
+
     Container:SetSize(CONSTANTS.WIDTH, CONSTANTS.HEIGHT)
     Container:Center()
     Container:ApplyEvent(nil, function(sl, w, h)
-        DanLib.DrawShadow:Begin()
         local x, y = sl:LocalToScreen(0, 0)
-        DUtils:DrawRect(x, y, w, h, DBase:Theme('background'))
-        DanLib.DrawShadow:End(1, 1, 1, 255, 0, 0, false)
+        local backgroundColor = DBase:Theme('background')
+        local cacheState = shadowCacheState
+
+        if (cacheState.x ~= x or cacheState.y ~= y or cacheState.w ~= w or cacheState.h ~= h or cacheState.alpha ~= backgroundColor.a) then
+            shadow:InvalidateCache(shadowCacheID)
+            cacheState.x = x
+            cacheState.y = y
+            cacheState.w = w
+            cacheState.h = h
+            cacheState.alpha = backgroundColor.a
+        end
+
+        if shadow:DrawCached(shadowCacheID) then
+            DUtils:DrawRoundedBox(0, 0, w, h, backgroundColor)
+            return
+        end
+
+        shadow:Begin(shadowCacheID)
+        DUtils:DrawRoundedBox(x, y, w, h, backgroundColor)
+        shadow:End(1, 1, 1, 255, 0, 0, false, w, h, shadowCacheID)
     end)
     
     return Container
@@ -161,10 +214,9 @@ end
 function MenuBuilder:CreateNavigation(container, mainMenu)
     local Navigation = DCustomUtils(container, 'DanLib.UI.Sidenav')
     Navigation:Pin(LEFT)
-    Navigation:SetWide(50)
+    Navigation:SetWide(52)
     Navigation.MainMenu = mainMenu
     Navigation.Container = container
-    
     return Navigation
 end
 
@@ -181,6 +233,7 @@ function MenuBuilder:SetupPages(mainMenu, navigation, contentArea)
     local pages = PageCache:Get()
     
     mainMenu.pages = pages
+    mainMenu.pageIndexByPage = PageCache.indexByPage
     local firstValidPage = nil
     
     for i, page in _ipairs(pages) do
@@ -225,27 +278,47 @@ end
 -- Page activation
 function MenuBuilder:ActivatePage(mainMenu, navigation, contentArea, page, index)
     mainMenu.activeTab = index
-    
     -- Saving the selected page
     DCookieUtils:Set('DanLib.ActivePage', index)
-    
-    -- Cleaning up old content
-    for _, child in _ipairs(contentArea:GetChildren()) do
-        child:Remove()
-    end
-    
     -- Input Settings
     mainMenu:SetKeyboardInputEnabled(page:GetKeyboardInput())
-    
-    -- Creating Page Content
-    if page.Create then
-        page:Create(contentArea)
-    end
-    
     -- Updating the active tab
     navigation.activeTab = page.pnl
     navigation:UpdateActiveTab()
-    
+
+    local function replacePageContent()
+        if (not _IsValid(contentArea)) then
+            return
+        end
+
+        for _, child in _ipairs(contentArea:GetChildren()) do
+            child:Remove()
+        end
+
+        if page.Create then
+            page:Create(contentArea)
+        end
+
+        contentArea._activePage = page
+    end
+
+    if contentArea._activePage then
+        contentArea._pageTransition = (contentArea._pageTransition or 0) + 1
+        local transition = contentArea._pageTransition
+
+        -- Cancel an in-progress fade so rapid tab changes only create the latest page.
+        contentArea:Stop()
+        contentArea:AlphaTo(CONSTANTS.PAGE_SWITCH_FADE_ALPHA, CONSTANTS.PAGE_SWITCH_FADE_OUT, 0, function()
+            if (not _IsValid(contentArea) or contentArea._pageTransition ~= transition) then
+                return
+            end
+            replacePageContent()
+            contentArea:AlphaTo(255, CONSTANTS.PAGE_SWITCH_FADE_IN, 0)
+        end)
+    else
+        replacePageContent()
+    end
+
     -- Return of focus
     mainMenu:MakePopup()
 end
@@ -254,9 +327,8 @@ end
 function MenuBuilder:SetupSaveNotification(mainMenu)
     local savePopup = nil
     local isClosing = false
-    local lastConfigHash = nil
     
-    --- Notification display
+    -- Notification display
     local function ShowSavePopup()
         if (_IsValid(savePopup) or isClosing) then
             return
@@ -274,13 +346,12 @@ function MenuBuilder:SetupSaveNotification(mainMenu)
         savePopup:SetDrawOnTop(true)
         savePopup:ApplyEvent(nil, function(sl, w, h)
             DUtils:DrawRoundedBox(0, 0, w, h, DBase:Theme('primary_notifi'))
-            -- DUtils:DrawOutlinedRoundedRect(6, 0, 0, w, h, 4, DBase:Theme('frame'))
             local squareSize = 64
             DUtils:DrawSquareWithIcon(8, (h - squareSize) * 0.5, DBase:Theme('secondary_dark'), squareSize, DanLib.TYPE['WARNING'], 6)
             DUtils:DrawDualTextWrap(squareSize + 24, h * 0.5, 'WARNING', 'danlib_font_18', DanLib.TYPE_COLOR['WARNING'], DBase:L('PlsRememberSaveChanges'), 'danlib_font_18', DBase:Theme('title'), TEXT_ALIGN_LEFT, nil, 200)
         end)
         
-        local button = DBase.CreateUIButton(savePopup, {
+        DBase.CreateUIButton(savePopup, {
             background = false,
             dock = { FILL },
             hover = { DBase:Theme('button_hovered', 40), nil, 6 },
@@ -471,12 +542,10 @@ function DanLib.BaseMenu:SetActive(target)
             _ErrorNoHalt('[DanLib] SetActive: page with ID "' .. target .. '" not found. ' .. 'Make sure the page is registered with :SetID() before calling SetActive.\n')
             return
         end
-        for i, p in _ipairs(pages) do
-            if (p == targetPage) then
-                page = p
-                pageIndex = i
-                break
-            end
+        page = targetPage
+        pageIndex = menu.pageIndexByPage and menu.pageIndexByPage[targetPage]
+        if (not pageIndex) then
+            return
         end
     end
 
@@ -510,16 +579,90 @@ function DanLib.BaseMenu:ToggleMenuVisibility(show)
     menu:AlphaTo(targetAlpha, CONSTANTS.ANIM_DURATION, 0)
 end
 
-DanLib.Net:On('DanLib:BaseMenu', function()
+DNet:On('DanLib:BaseMenu', function()
     DanLib.BaseMenu:Toggle()
-    DBase:TutorialSequence(1, 1)
+    DBase:TutorialSequence('DanLib', 'fundamentals', 'menu_opened')
+end)
+
+-- Sync the local player's chat command with the server so it can be handled per player.
+local function SendChatCommand()
+    local clientConfig = DanLib.Client
+    if (not clientConfig or not clientConfig.GetValue) then
+        return
+    end
+
+    local command = clientConfig.GetValue('BASE', 'ChatCommand') or ''
+    DNet:Open('DanLib:SetChatCommand'):Str(_tostring(command)):Up()
+end
+
+DHook:Add('InitPostEntity', 'DanLib.Menu.SyncChatCommand', function()
+    -- User config has loaded by the time the client finishes entity initialization.
+    DTimer:Simple(nil, SendChatCommand)
+end)
+
+-- Toggle the menu with the local player's personal key binding.
+local openMenuKey = 0
+local openMenuKeyWasDown = false
+
+DHook:Add('DanLib.ClientConfigChanged', 'DanLib.Menu.BaseConfigChanged', function(moduleID, variable, value)
+    if (moduleID ~= 'BASE') then
+        return
+    end
+
+    if (variable == 'ChatCommand') then
+        SendChatCommand()
+    elseif (variable == 'OpenMenu') then
+        openMenuKey = _tonumber(value) or 0
+        -- The key may still be held after it was captured by the binder.
+        openMenuKeyWasDown = true
+    elseif (variable == 'ShowParticles') then
+        MenuBuilder:CreateSeasonalEffects(DanLib.MainMenu, value)
+    end
+end)
+
+DHook:Add('Think', 'DanLib.Menu.OpenUserKey', function()
+    local userModules = DanLib.UserModules
+    local clientConfig = DanLib.Client
+    if (not userModules or not userModules.BASE or not clientConfig or not clientConfig.GetValue) then
+        return
+    end
+
+    local key = _tonumber(clientConfig.GetValue('BASE', 'OpenMenu')) or 0
+    if (key ~= openMenuKey) then
+        openMenuKey = key
+        openMenuKeyWasDown = false
+    end
+
+    if (key <= 0) then
+        openMenuKeyWasDown = false
+        return
+    end
+
+    local keyIsDown = input.IsKeyDown(key)
+    if (not keyIsDown) then
+        openMenuKeyWasDown = false
+        return
+    end
+
+    if (openMenuKeyWasDown) then
+        return
+    end
+    openMenuKeyWasDown = true
+
+    local focusedPanel = vgui.GetKeyboardFocus and vgui.GetKeyboardFocus()
+    local textEntryFocused = _IsValid(focusedPanel) and focusedPanel.IsEditing and focusedPanel:IsEditing()
+    if (input.IsKeyTrapping() or textEntryFocused or gui.IsConsoleVisible() or gui.IsGameUIVisible()) then
+        return
+    end
+
+    DanLib.BaseMenu:Toggle()
+    DBase:TutorialSequence('DanLib', 'fundamentals', 'menu_opened')
 end)
 
 -- Updating constants when the resolution changes
-DHook:Add('DDI.PostScreenSizeChanged', 'DanLib.Menu.UpdateConstants', function()
+DHook:Add('DanLib.PostScreenSizeChanged', 'DanLib.Menu.UpdateConstants', function()
     CONSTANTS.WIDTH = DBase:GetSize(1000)
     CONSTANTS.HEIGHT = DBase:GetSize(620)
-    CONSTANTS.NEWS_SIZE = DBase:GetSize(300)
     
     -- Recreating the menu when the resolution changes
     if _IsValid(DanLib.MainMenu) then

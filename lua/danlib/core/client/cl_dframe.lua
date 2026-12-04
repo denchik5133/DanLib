@@ -2,22 +2,17 @@
  *   @addon         DanLib
  *   @component     UI Frame & PopupBasis
  *   @license       MIT License
- *   @version       2.0.12
+ *   @version       2.0.13
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -29,6 +24,7 @@ local DUI = DanLib.UI
 local DHook = DanLib.Hook
 local DTable = DanLib.Table
 local DTimer = DanLib.Timer
+local DDrawShadow = DanLib.DrawShadow
 local DCustomUtils = DanLib.CustomUtils.Create
 
 -- Localized functions for performance
@@ -43,6 +39,7 @@ local _ScrH = ScrH
 local _pairs = pairs
 local _SysTime = SysTime
 local _tostring = tostring
+local _IsValid = IsValid
 local _vguiCursorVisible = vgui.CursorVisible
 local _guiEnableScreenClicker = gui.EnableScreenClicker
 local _inputIsKeyDown = input.IsKeyDown
@@ -53,6 +50,18 @@ local _TEXT_ALIGN_TOP = TEXT_ALIGN_TOP
 local _TEXT_ALIGN_RIGHT = TEXT_ALIGN_RIGHT
 local _TEXT_ALIGN_CENTER = TEXT_ALIGN_CENTER
 local _TEXT_ALIGN_BOTTOM = TEXT_ALIGN_BOTTOM
+
+-- Re-render markup after a completed resize without allocating a new recursive
+-- function for every drag operation.
+local function rerenderChildren(children)
+    for i = 1, #children do
+        local child = children[i]
+        if child.RerenderMarkups then
+            child:RerenderMarkups()
+        end
+        rerenderChildren(child:GetChildren())
+    end
+end
 
 --- Sets a callback function to be called when the frame is closed.
 -- @param func (function): Callback function to execute on close.
@@ -346,8 +355,7 @@ function FRAME:Transparency()
         
         if (sl.IsTransparent ~= nil) then
             local altPressed = _inputIsKeyDown(KEY_LALT_CACHE) or _inputIsKeyDown(KEY_RALT_CACHE)
-            local hPressed = _inputIsKeyDown(KEY_H_CACHE)
-            local hotkeyPressed = altPressed and hPressed
+            local hotkeyPressed = altPressed and _inputIsKeyDown(KEY_H_CACHE)
             
             if (hotkeyPressed and not lastHotkeyState) then
                 sl:ToggleTransparency()
@@ -419,9 +427,12 @@ function FRAME:EnableUserResize()
                 local newHeight = _mathClamp(frame.StartingSize[2] + (y - frame.StartingCoords[2]), minH, screenH)
                 
                 if (x >= 0 and x <= screenW and y >= 0 and y <= screenH) then
-                    frame:SetSize(newWidth, newHeight)
+                    local currentWidth, currentHeight = frame:GetSize()
+                    if (newWidth ~= currentWidth or newHeight ~= currentHeight) then
+                        frame:SetSize(newWidth, newHeight)
+                        frame:InvalidateChildren(true)
+                    end
                 end
-                frame:InvalidateChildren(true)
             else
                 frame.StartingCoords = nil
                 frame.StartingSize = nil
@@ -429,15 +440,6 @@ function FRAME:EnableUserResize()
                 frame.IsResizing = false
 
                 -- Recursively rerender markup children
-                local function rerenderChildren(children)
-                    for i = 1, #children do
-                        local child = children[i]
-                        if child.RerenderMarkups then
-                            child:RerenderMarkups()
-                        end
-                        rerenderChildren(child:GetChildren())
-                    end
-                end
                 rerenderChildren(frame:GetChildren())
             end
         end
@@ -455,13 +457,19 @@ local color = DBase:Theme('decor')
 function FRAME:PaintOver(w, h)
     if self.IsResizing then
         DUtils:DrawRoundedBox(0, 0, w, h, Color(10, 10, 10, 240))
-        local sizeText = _stringFormat('(%dpx x %dpx)', w, h)
+        if (self._resizeTextWidth ~= w or self._resizeTextHeight ~= h) then
+            self._resizeTextWidth = w
+            self._resizeTextHeight = h
+            self._resizeSizeText = _stringFormat('(%dpx x %dpx)', w, h)
+            self._resizeWidthText = w .. 'px'
+            self._resizeHeightText = h .. 'px'
+        end
         _drawSimpleText('Editing the size ', font, w / 2, h / 2, color, _TEXT_ALIGN_CENTER, _TEXT_ALIGN_BOTTOM)
-        _drawSimpleText(sizeText, font, w / 2, h / 2, color, _TEXT_ALIGN_CENTER, _TEXT_ALIGN_TOP)
-        _drawSimpleText(w .. 'px', font, w / 2, h - 15, color, _TEXT_ALIGN_CENTER, _TEXT_ALIGN_BOTTOM)
-        _drawSimpleText(h .. 'px', font, w - 15, h / 2, color, _TEXT_ALIGN_RIGHT, _TEXT_ALIGN_CENTER)
-        _drawSimpleText(w .. 'px', font, w / 2, 15, color, _TEXT_ALIGN_CENTER, _TEXT_ALIGN_TOP)
-        _drawSimpleText(h .. 'px', font, 15, h / 2, color, _TEXT_ALIGN_LEFT, _TEXT_ALIGN_CENTER)
+        _drawSimpleText(self._resizeSizeText, font, w / 2, h / 2, color, _TEXT_ALIGN_CENTER, _TEXT_ALIGN_TOP)
+        _drawSimpleText(self._resizeWidthText, font, w / 2, h - 15, color, _TEXT_ALIGN_CENTER, _TEXT_ALIGN_BOTTOM)
+        _drawSimpleText(self._resizeHeightText, font, w - 15, h / 2, color, _TEXT_ALIGN_RIGHT, _TEXT_ALIGN_CENTER)
+        _drawSimpleText(self._resizeWidthText, font, w / 2, 15, color, _TEXT_ALIGN_CENTER, _TEXT_ALIGN_TOP)
+        _drawSimpleText(self._resizeHeightText, font, 15, h / 2, color, _TEXT_ALIGN_LEFT, _TEXT_ALIGN_CENTER)
     end
 end
 
@@ -510,10 +518,10 @@ end
 -- @param h (number): Frame height in pixels.
 function FRAME:Paint(w, h)
     if (not self.disableShadows) then
-        DanLib.DrawShadow:Begin()
+        DDrawShadow:Begin()
         local x, y = self:LocalToScreen(0, 0)
         DUtils:DrawRoundedBox(x, y, w, h, self.Background or DBase:Theme('background'))
-        DanLib.DrawShadow:End(1, 1, 1, 255, 0, 0, false)
+        DDrawShadow:End(1, 1, 1, 255, 0, 0, false)
     else
         DUtils:DrawRoundedBox(0, 0, w, h, DBase:Theme('background'))
     end
@@ -553,7 +561,8 @@ FRAME:Register('DanLib.UI.Frame')
 --   frame:Transparency() -- Enable transparency toggle
 --   frame:EnableUserResize() -- Enable resizing
 function DBase.CreateUIFrame(parent)
-    return DCustomUtils(parent or nil, 'DanLib.UI.Frame')
+    parent = _IsValid(parent) and parent or nil
+    return DCustomUtils(parent, 'DanLib.UI.Frame')
 end
 
 
@@ -599,9 +608,9 @@ function BASIS:Init()
     mainPanel:ApplyEvent(nil, function(sl, w, h)
         if (not sl.disableShadows) then
             local x, y = sl:LocalToScreen(0, 0)
-            DanLib.DrawShadow:Begin()
+            DDrawShadow:Begin()
             DUtils:DrawRoundedBox(x, y, w, h, DBase:Theme('background'))
-            DanLib.DrawShadow:End(1, 1, 1)
+            DDrawShadow:End(1, 1, 1, 255, 0, 0, false)
         else
             DUtils:DrawRoundedBox(0, 0, w, h, DBase:Theme('background'))
         end
@@ -675,7 +684,7 @@ function BASIS:Init()
         end
         -- Give the newly exposed popup a fresh blur start so it fades in
         local newTop = stack[#stack]
-        if newTop and _IsValid(newTop) then
+        if (newTop and _IsValid(newTop)) then
             newTop.blurStartTime = _SysTime()
         end
     end
@@ -817,7 +826,7 @@ end
 -- @param h (number): Panel height in pixels.
 function BASIS:Paint(w, h)
     local stack = DanLib._popupStack
-    if stack and stack[#stack] == self then
+    if (stack and stack[#stack] == self) then
         Derma_DrawBackgroundBlur(self, self.blurStartTime or self.startTime)
     end
 end
@@ -845,5 +854,6 @@ BASIS:Register('DanLib.UI.PopupBasis')
 --   local label = DBase:CreateLabel(popup, 'Content', 'DermaDefault')
 --   label:Dock(TOP)
 function DBase.CreateUIPopupBasis(parent)
-    return DCustomUtils(parent or nil, 'DanLib.UI.PopupBasis')
+    parent = _IsValid(parent) and parent or nil
+    return DCustomUtils(parent, 'DanLib.UI.PopupBasis')
 end

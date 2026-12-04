@@ -8,28 +8,28 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
 
 local BASE = DanLib.CreateUserModule('BASE')
 BASE:SetTitle('Base')
-    :SetIcon('HuFRarz')
+    :SetIcon('5DdEMRb')
     :SetDescription('Basic client-side settings for the game')
     :SetColor(Color(255, 165, 0))
     :SetSortOrder(1)
 
 -- Add some example configuration options
+BASE:AddOption('OpenMenu', 'Open menu', 'Choose the key that opens the DanLib menu.', DanLib.Type.Key, 0)
+BASE:AddOption('ChatCommand', 'Chat command', 'Choose your personal chat command for opening the DanLib menu. Do not include !.', DanLib.Type.String, 'danlibmenu')
+    :SetValidation(function(value)
+        return value == '' or (#value <= 64 and string.match(value, '^[A-Za-z]+$') ~= nil), 'Use English letters only; leave blank to disable the chat command.'
+    end)
 BASE:AddOption('ShowParticles', 'Particles', 'The particles interact with mouse movements to create visual effects.', DanLib.Type.Bool, true)
 
 -- Register the module

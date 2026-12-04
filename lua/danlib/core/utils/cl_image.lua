@@ -2,13 +2,13 @@
  *   @addon         DanLib
  *   @component     Image System
  *   @license       MIT License
- *   @version       2.6.1
+ *   @version       2.6.2
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *
  *   @description   A system for uploading and managing HTTP content (images) in the client-side
@@ -23,9 +23,6 @@
  *                  - Drawing icons on the screen with optional rotation, rounding and color settings.
  *                  - Pre-loading icons before they are needed, checking load state, clearing and validating the cache.
  *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
  *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
@@ -33,7 +30,6 @@
 
 local DHTTP = DanLib.HTTP
 local DBase = DanLib.Func
-local DHook = DanLib.Hook
 local DUtils = DanLib.Utils
 local DTable = DanLib.Table
 local DFileUtil = DanLib.FileUtil
@@ -280,16 +276,19 @@ function DBase:GetMaterial(icon, cback, _, matgs)
         return
     end
 
-    -- 2. Disk hit — validate before loading to catch previously-saved HTML 404 pages.
-    if DFileUtil:Exists('danlib/icon/' .. icon .. '.png', 'DATA') then
-        local raw = DFileUtil:Read('danlib/icon/' .. icon .. '.png', 'DATA')
-        if _isValidPNG(raw) then
-            httpMaterial[icon] = _Material('../data/danlib/icon/' .. icon .. '.png', matgs or 'noclamp smooth mips')
-            cback(httpMaterial[icon])
-            return
-        end
-        -- Corrupt / non-PNG on disk — delete and fall through to re-download.
-        DFileUtil:Delete('danlib/icon/' .. icon .. '.png')
+    -- 2. Disk hit — validate only the PNG header before loading the material.
+    local path = 'danlib/icon/' .. icon .. '.png'
+    local header = _readHeader(path)
+    if _isValidPNG(header) then
+        httpMaterial[icon] = _Material('../data/' .. path, matgs or 'noclamp smooth mips')
+        cback(httpMaterial[icon])
+        return
+    end
+
+    -- Delete a corrupt file only when it still exists; a missing/unreadable
+    -- file falls through to the existing download path.
+    if DFileUtil:Exists(path, 'DATA') then
+        DFileUtil:Delete(path)
     end
 
     -- 3. Queue an HTTP download.
@@ -317,13 +316,15 @@ function DBase:PreloadMaterial(icon, matgs)
         return
     end
 
-    if DFileUtil:Exists('danlib/icon/' .. icon .. '.png', 'DATA') then
-        local raw = DFileUtil:Read('danlib/icon/' .. icon .. '.png', 'DATA')
-        if _isValidPNG(raw) then
-            httpMaterial[icon] = _Material('../data/danlib/icon/' .. icon .. '.png', matgs or 'noclamp smooth mips')
-            return
-        end
-        DFileUtil:Delete('danlib/icon/' .. icon .. '.png')
+    local path = 'danlib/icon/' .. icon .. '.png'
+    local header = _readHeader(path)
+    if _isValidPNG(header) then
+        httpMaterial[icon] = _Material('../data/' .. path, matgs or 'noclamp smooth mips')
+        return
+    end
+
+    if DFileUtil:Exists(path, 'DATA') then
+        DFileUtil:Delete(path)
     end
 
     gMaterials[icon] = true
@@ -370,15 +371,15 @@ function DBase:ClearMaterialCache(icon, clearDisk)
     end
 end
 
---- Scans every PNG file in the disk cache and removes corrupt ones.
+--- Manually scans every PNG file in the disk cache and removes corrupt ones.
 -- "Corrupt" means: missing PNG magic bytes (e.g. an imgur 404 HTML page
 -- saved by an older version of this code), empty, or unreadable.
 -- In-memory entries for deleted files are also cleared so the next draw
 -- or GetMaterial call triggers a fresh download automatically.
 --
 -- Only reads the first 8 bytes of each file (PNG header) via file.Open —
--- the full file body is never loaded, so performance is constant and fast
--- regardless of how many icons are cached or how large each file is.
+-- the full file body is never loaded. This full-directory scan is intentionally
+-- not run automatically during client initialization.
 --
 -- @return number  Count of corrupt files deleted.
 function DBase:ValidateMaterialCache()
@@ -399,20 +400,6 @@ function DBase:ValidateMaterialCache()
         end
     end
     return removed
-end
-
--- Runs once after the client fully initialises.
--- Scans the icon disk cache and silently removes any files that are not
--- valid PNGs (e.g. HTML 404 pages saved by an older version of this code).
--- Only the 8-byte magic header of each file is read, so the scan is fast
--- regardless of cache size.
-if CLIENT then
-    DHook:Add('Initialize', 'DanLib.ValidateIconCache', function()
-        local removed = DBase:ValidateMaterialCache()
-        if (removed > 0) then
-            DBase:Print('Removed ' .. removed .. ' corrupt cached icon(s). They will be re-downloaded on next use.\n')
-        end
-    end)
 end
 
 --- Returns the imgur image ID if the icon string is an imgur URL,

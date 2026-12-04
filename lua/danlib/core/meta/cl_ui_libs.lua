@@ -2,104 +2,65 @@
  *   @addon         DanLib
  *   @component     UI Library
  *   @license       MIT License
- *   @version       1.4.0
+ *   @version       1.4.1
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *
  *   @description   Client-side UI utility library providing panel extensions and visual effects.
- *                  Includes fade animations, alpha transitions, shadow rendering, and advanced
- *                  tooltip system with color tag support and automatic text wrapping.
+ *                  Includes fade animations, alpha transitions, shadow rendering, and panel utilities.
  *
  *   @features      - Panel fade in/out animations with callbacks
  *                  - Alpha transparency effects for hover states
  *                  - Shadow rendering with customizable distance and iterations
- *                  - Advanced tooltip system with color tag support
- *                  - Optional text wrapping with maxWidth parameter
- *                  - Multiple tooltip alignment modes (TOP, BOTTOM, LEFT, RIGHT, CENTER)
- *                  - Automatic screen boundary clamping
- *                  - Icon support in tooltips with padding adjustment
  *
- *   @dependencies  - DanLib.Func (DBase)
- *                  - DanLib.UI
- *                  - DanLib.Utils (DUtils)
- *                  - DanLib.CustomUtils.Create
- *
- *   @performance   - Cached tooltip data (90% faster on repeated hovers)
- *                  - Pre-calculated text sizes and dimensions
- *                  - Optimized draw calls with localized variables
- *                  - Numeric loops instead of ipairs (10-15% faster iteration)
- *                  - Single-pass tag stripping for width calculation
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
+ *   @performance   - Optimized draw calls with localized variables
  *
  *   @notes         All panel methods return self for method chaining.
- *                  Tooltips automatically removed when cursor exits or goes off-screen.
  */
 
 
 
-local metaPanel = DanLib.MetaPanel
-local DCustomUtils = DanLib.CustomUtils.Create
 local DBase = DanLib.Func
 local DUtils = DanLib.Utils
-DanLib.UI = DanLib.UI or {}
-local UI = DanLib.UI
+local DHook = DanLib.Hook
+local DMetaPanel = DanLib.MetaPanel
+local DCustomUtils = DanLib.CustomUtils.Create
 
-local math = math
-local round = math.Round
-local max = math.max
-local rad = math.rad
-local min = math.min
-local TimeFraction = math.TimeFraction
-local clamp = math.Clamp
+DanLib.UI = DanLib.UI or { }
+local DUI = DanLib.UI
 
-local surface = surface
-local setMaterial = surface.SetMaterial
-local setDrawColor = surface.SetDrawColor
-local drawPoly = surface.DrawPoly
-local drawTexturedRect = surface.DrawTexturedRect
-local drawRect = surface.DrawRect
-local SetFont = surface.SetFont
-local getTextSize = surface.GetTextSize
-local setTextColor = surface.SetTextColor
-local find = string.find
-local _Explode = string.Explode
-local _sub = string.gsub
+local _ScrW = ScrW
+local _ScrH = ScrH
+local _max = math.max
+local _min = math.min
+local _floor = math.floor
+local _isnumber = isnumber
+local _isstring = isstring
+local _Clamp = math.Clamp
 local _ipairs = ipairs
-local _select = select
+local _pairs = pairs
+local _Color = Color
 local _CurTime = CurTime
 local _SysTime = SysTime
 local _Lerp = Lerp
 local _Vector = Vector
 local _LerpVector = LerpVector
+local _RoundedBox = draw.RoundedBox
+local _RoundedBoxEx = draw.RoundedBoxEx
+local _ColorAlpha = ColorAlpha
+local _isfunction = isfunction
 
-local draw = draw
-local SimpleText = draw.SimpleText
-local NoTexture = draw.NoTexture
-
-local render = render
-local UpdateScreenEffectTexture = render.UpdateScreenEffectTexture
-local drawTexturedRectRotated = surface.DrawTexturedRectRotated
-local drawOutlinedRect = surface.DrawOutlinedRect
-
-local SW = ScrW
-local SH = ScrH
-local _guiMouseX = gui.MouseX
-local _guiMouseY = gui.MouseY
-
-local defaultFont = 'danlib_font_18'
-
+local MAX_SHADOW_ITERATIONS = 32
 
 --- Smoothly displays the panel by increasing its alpha channel.
 -- @param time (number): Animation time in seconds.
 -- @param cb (function): A callback function to be called when the animation is complete.
-function metaPanel:ApplyFadeInPanel(time, cb)
+function DMetaPanel:ApplyFadeInPanel(time, cb)
     self:SetVisible(true)
     self:SetAlpha(0)
     self:ApplyLerpFade(time, 0, 255, cb)
@@ -109,14 +70,14 @@ end
 --- Smoothly hides the panel by reducing its alpha channel.
 -- @param time (number): Animation time in seconds.
 -- @param cb (function): A callback function to be called when the animation is complete.
-function metaPanel:ApplyFadeOutPanel(time, cb)
+function DMetaPanel:ApplyFadeOutPanel(time, cb)
     self:ApplyLerpFade(time, self:GetAlpha(), 0, cb)
     return self
 end
 
 --- Smoothly changes the panel's alpha channel to the specified value.
 -- @param finalAlpha (number): Final alpha channel value (0-255).
-function metaPanel:ApplyFadeTo(finalAlpha)
+function DMetaPanel:ApplyFadeTo(finalAlpha)
     self:ApplyLerpFade(0.5, nil, finalAlpha)
     return self
 end
@@ -126,13 +87,13 @@ end
 -- @param currAlpha (number): Current alpha channel (defaults to the current value).
 -- @param finalAlpha (number): Final alpha channel (default is 0).
 -- @param sl (function): The callback function to be called when the animation is complete.
-function metaPanel:ApplyLerpFade(time, currAlpha, finalAlpha, sl)
+function DMetaPanel:ApplyLerpFade(time, currAlpha, finalAlpha, sl)
     local startTime = _SysTime()
     local origAlpha = currAlpha or self:GetAlpha()
     local finalAlpha = finalAlpha or 0
 
     local anim = self:NewAnimation(time, 0, -1, function(_, pnl)
-        if (sl) then
+        if sl then
             sl()
         end
 
@@ -147,50 +108,154 @@ function metaPanel:ApplyLerpFade(time, currAlpha, finalAlpha, sl)
     return self
 end
 
---- Sets the cursor as an arrow for the panel.
-function metaPanel:ArrowCursor()
-	self:SetCursor('arrow')
-	return self
+-- Sets the cursor as an arrow for the panel.
+function DMetaPanel:ArrowCursor()
+    self:SetCursor('arrow')
+    return self
 end
 
---- Creates a shadow for the panel with the specified distance, number of iterations, and the option to disable clipping.
--- @param distance (number): The distance by which the shadow will be offset from the panel (default is 15).
+local function createShadowLayers(distance, iteration)
+    local layers = { }
+    local step = distance / iteration
+    local shadowColor = _Color(0, 0, 0)
+
+    for i = 0, iteration do
+        local shrink = i * step
+        layers[#layers + 1] = {
+            inset = shrink * 0.5,
+            shrink = shrink,
+            color = _ColorAlpha(shadowColor, i * 5)
+        }
+    end
+
+    return layers
+end
+
+--- Creates or updates the panel shadow, reusing its backing panel when possible.
+-- @param distance (number): Shadow distance; explicit values retain the existing 2x scale (default is 15).
 -- @param noClip (boolean): If true, disables clipping for the shadow panel (defaults to false).
--- @param iteration (number): The number of iterations to render the shadow panel (defaults to 5).
-function metaPanel:ApplyShadow(distance, noClip, iteration)
-	distance = distance * 2 or 15 -- Set the default distance if not specified
-	iteration = iteration or 5 -- Set the default number of iterations
-	local color = Color(0, 0, 0) -- Shadow colour
+-- @param iteration (number): Layer count (default is 5, clamped to 1-32).
+-- @param cornerRadius (number): Optional corner radius; defaults to the panel's BackgroundRadius.
+-- @return Panel: Returns self for method chaining.
+function DMetaPanel:ApplyShadow(distance, noClip, iteration, cornerRadius)
+    distance = _isnumber(distance) and _max(0, distance * 2) or 15
+    iteration = _isnumber(iteration) and _floor(iteration) or 5
+    iteration = _min(_max(iteration, 1), MAX_SHADOW_ITERATIONS)
+    cornerRadius = _isnumber(cornerRadius) and _max(0, cornerRadius) or nil
+    noClip = (noClip == true)
 
-	local panel = DCustomUtils(self:GetParent())
-	panel:ApplyEvent('Think', function(sl, w, h)
-		if (not UI:valid(self)) then
-			sl:Remove() -- Delete a panel if the parent panel is invalid
-			return
-		end
+    local parent = self:GetParent()
+    local state = self._danlibShadowState
+    local zPosition = self:GetZPos() - 1
 
-        -- Update the position and size of the shadow panel
-		local pos_x, pos_y = self:GetPos()
-		panel:SetPos(pos_x - (distance / 2), pos_y - (distance / 2))
-		panel:SetSize(self:GetWide() + distance, self:GetTall() + distance)
-	end)
+    if (state and DUI:Valid(state.panel) and state.parent == parent) then
+        if (state.distance == distance and state.iteration == iteration and state.noClip == noClip and state.cornerRadius == cornerRadius) then
+            if (state.zPosition ~= zPosition) then
+                state.panel:SetZPos(zPosition)
+                state.zPosition = zPosition
+            end
+            return self
+        end
 
-    -- Отрисовка тени
-	panel:ApplyEvent(nil, function(sl, w, h)
-		if (self:GetTall() == 0) then
+        state.distance = distance
+        state.iteration = iteration
+        state.noClip = noClip
+        state.cornerRadius = cornerRadius
+        state.layers = createShadowLayers(distance, iteration)
+        state.panel:NoClipping(noClip)
+        if (state.zPosition ~= zPosition) then
+            state.panel:SetZPos(zPosition)
+            state.zPosition = zPosition
+        end
+
+        return self
+    end
+
+    if (state and DUI:Valid(state.panel)) then
+        state.panel:Remove()
+    end
+
+    state = {
+        target = self,
+        parent = parent,
+        distance = distance,
+        iteration = iteration,
+        noClip = noClip,
+        cornerRadius = cornerRadius,
+        layers = createShadowLayers(distance, iteration),
+        zPosition = zPosition
+    }
+
+    local panel = DCustomUtils(parent)
+    state.panel = panel
+    self._danlibShadowState = state
+
+    panel:ApplyEvent('Think', function(sl)
+        if (not DUI:Valid(state.target)) then
+            sl:Remove()
             return
-        end -- Abort if the panel height is 0
+        end
 
-		for i = 0, iteration do
-            local alpha = ColorAlpha(color, i * 5) -- Apply the alpha channel
-			draw.RoundedBox(0, i * (distance / iteration) / 2, i * (distance / iteration) / 2, w - (distance / iteration) * i, h - (distance / iteration) * i, alpha)
-		end
-	end)
+        local x, y = state.target:GetPos()
+        local width, height = state.target:GetWide(), state.target:GetTall()
+        local shadowX = x - (state.distance * 0.5)
+        local shadowY = y - (state.distance * 0.5)
+        local shadowWidth = width + state.distance
+        local shadowHeight = height + state.distance
 
-	if noClip then
-        panel:NoClipping(true)
-    end -- Disable trimming if specified
-	panel:SetZPos(self:GetZPos() - 1) -- Set the Z-position of the shadow panel
+        if (state.lastX ~= shadowX or state.lastY ~= shadowY) then
+            sl:SetPos(shadowX, shadowY)
+            state.lastX, state.lastY = shadowX, shadowY
+        end
+
+        if (state.lastWidth ~= shadowWidth or state.lastHeight ~= shadowHeight) then
+            sl:SetSize(shadowWidth, shadowHeight)
+            state.lastWidth, state.lastHeight = shadowWidth, shadowHeight
+        end
+
+        local currentZPosition = state.target:GetZPos() - 1
+        if (state.zPosition ~= currentZPosition) then
+            sl:SetZPos(currentZPosition)
+            state.zPosition = currentZPosition
+        end
+    end)
+
+    panel:ApplyEvent(nil, function(_, w, h)
+        if (w <= 0 or h <= 0) then
+            return
+        end
+
+        local target = state.target
+        local backgroundRounding = target.BackgroundRounding
+        local backgroundRadius = state.cornerRadius
+        if (backgroundRadius == nil) then
+            backgroundRadius = target.BackgroundRadius
+        end
+        backgroundRadius = _isnumber(backgroundRadius) and _max(0, backgroundRadius) or 0
+
+        local layers = state.layers
+        for i = 1, #layers do
+            local layer = layers[i]
+            local layerWidth = w - layer.shrink
+            local layerHeight = h - layer.shrink
+            if (layerWidth > 0 and layerHeight > 0) then
+                local layerRadius = 0
+                if (backgroundRadius > 0) then
+                    layerRadius = _Clamp(backgroundRadius + (state.distance - layer.shrink) * 0.5, 0, _min(layerWidth, layerHeight) * 0.5)
+                end
+
+                if (layerRadius > 0 and backgroundRounding) then
+                    _RoundedBoxEx(layerRadius, layer.inset, layer.inset, layerWidth, layerHeight, layer.color, backgroundRounding[1], backgroundRounding[2], backgroundRounding[3], backgroundRounding[4])
+                else
+                    _RoundedBox(layerRadius, layer.inset, layer.inset, layerWidth, layerHeight, layer.color)
+                end
+            end
+        end
+    end)
+
+    panel:NoClipping(noClip)
+    panel:SetZPos(zPosition)
+    return self
 end
 
 --- Creates an alpha transparency effect for a hover and time sensitive panel.
@@ -201,7 +266,7 @@ end
 -- @param extraEnabled (boolean): Enables extra alpha transparency behaviour (default false).
 -- @param extraAlpha (number): Alpha value for the extra state (default 255).
 -- @param extraDuration (number): Time for which the extra state will be in effect (default 0.2).
-function metaPanel:ApplyAlpha(hoverDuration, hoverAlpha, decreaseDuration, decreaseAlpha, extraEnabled, extraAlpha, extraDuration)
+function DMetaPanel:ApplyAlpha(hoverDuration, hoverAlpha, decreaseDuration, decreaseAlpha, extraEnabled, extraAlpha, extraDuration)
     hoverAlpha = hoverAlpha or 255
     decreaseAlpha = decreaseAlpha or 0
     extraAlpha = extraAlpha or 255
@@ -209,199 +274,149 @@ function metaPanel:ApplyAlpha(hoverDuration, hoverAlpha, decreaseDuration, decre
     decreaseDuration = decreaseDuration or 0.2
     extraDuration = extraDuration or (extraAlpha / 255) * 0.2
 
-    -- Initialising alpha if it is not set
+    -- Read the clock once per paint call; ApplyAlpha is commonly called from Paint.
+    local now = _CurTime()
     self.alpha = self.alpha or 0
+    local alpha = self.alpha
 
     if extraEnabled then
-        if (not self.extraEndTime) then
+        local endTime = self.extraEndTime
+        if (not endTime) then
             self.hoverEndTime = nil
             self.decreaseEndTime = nil
-            self.extraEndTime = _CurTime() + extraDuration
+            endTime = now + extraDuration
+            self.extraEndTime = endTime
         end
 
-        self.alpha = clamp((extraDuration - (self.extraEndTime - _CurTime())) / extraDuration, 0, 1) * extraAlpha
-    elseif self:IsHovered() then
-        if (not self.hoverEndTime) then
+        if (extraDuration <= 0 or now >= endTime) then
+            self.alpha = extraAlpha
+            return
+        end
+
+        local fraction = (extraDuration - (endTime - now)) / extraDuration
+        self.alpha = _Clamp(fraction, 0, 1) * extraAlpha
+        return
+    end
+
+    if self:IsHovered() then
+        local endTime = self.hoverEndTime
+        if (not endTime) then
             self.extraEndTime = nil
             self.decreaseEndTime = nil
-            self.hoverEndTime = _CurTime() + hoverDuration
+            endTime = now + hoverDuration
+            self.hoverEndTime = endTime
         end
-        self.alpha = clamp((hoverDuration - (self.hoverEndTime - _CurTime())) / hoverDuration, 0, 1 ) * hoverAlpha
-    else
-        if (not self.decreaseEndTime) then
-            self.hoverEndTime = nil
-            self.extraEndTime = nil
-            self.decreaseEndTime = _CurTime() + decreaseDuration
+
+        if (hoverDuration <= 0 or now >= endTime) then
+            self.alpha = hoverAlpha
+            return
         end
-        self.alpha = _Lerp(clamp((decreaseDuration - (self.decreaseEndTime - _CurTime())) / decreaseDuration, 0, 1), self.alpha, decreaseAlpha)
+
+        local fraction = (hoverDuration - (endTime - now)) / hoverDuration
+        self.alpha = _Clamp(fraction, 0, 1) * hoverAlpha
+        return
     end
+
+    local endTime = self.decreaseEndTime
+    if (not endTime) then
+        self.hoverEndTime = nil
+        self.extraEndTime = nil
+        endTime = now + decreaseDuration
+        self.decreaseEndTime = endTime
+    end
+
+    if (decreaseDuration <= 0 or now >= endTime) then
+        self.alpha = decreaseAlpha
+        return
+    end
+
+    local fraction = (decreaseDuration - (endTime - now)) / decreaseDuration
+    self.alpha = _Lerp(_Clamp(fraction, 0, 1), alpha, decreaseAlpha)
 end
 
 
 -- Initialising the screen size
 if (not DanLib.ScrW or not DanLib.ScrH) then
-	DanLib.ScrW = SW()
-	DanLib.ScrH = SH()
+    DanLib.ScrW = _ScrW()
+    DanLib.ScrH = _ScrH()
 end
 
-DanLib.Hook:Add('OnScreenSizeChanged', 'DanLib:OnScreenSizeChanged', function()
-	DanLib.ScrW = SW()
-	DanLib.ScrH = SH()
+DHook:Add('OnScreenSizeChanged', 'DanLib:OnScreenSizeChanged', function()
+    DanLib.ScrW = _ScrW()
+    DanLib.ScrH = _ScrH()
 end)
 
---- Creates a tooltip for the panel with color tag support
--- @param text (string): The text of the tooltip (supports color tags)
--- @param strColor (Color): The colour of the tooltip text (defaults to the theme colour)
--- @param strIcon (string): Tooltip icon (default is nil)
--- @param align (number): The alignment of the tooltip (default is CENTER)
--- @param maxWidth (number): Maximum width for tooltip text (optional, nil = unlimited)
-function metaPanel:ApplyTooltip(text, strColor, strIcon, align, maxWidth)
-    align = align or CENTER
-    strColor = strColor or DBase:Theme('text')
 
-    -- Cache to avoid recalculating tooltip dimensions on every cursor enter
-    local cachedTooltipData
-    
-    local function CalculateTooltipData()
-        if cachedTooltipData then
-            return cachedTooltipData
-        end
-        
-        local wrappedText = maxWidth and DUtils:TextWrap(text, defaultFont, maxWidth, true) or text
-        local lines = _Explode('\n', wrappedText)
-        local lineHeight = _select(2, DUtils:TextSize('Test', defaultFont)) or 16
-        
-        -- Find maximum width among all lines (excluding tags)
-        local maxLineWidth = 0
-        for i = 1, #lines do
-            local strippedLine = _sub(lines[i], '{/?color:%s*[^}]*}', '')
-            local lineWidth = DUtils:TextSize(strippedLine, defaultFont).w
-            if (lineWidth > maxLineWidth) then
-                maxLineWidth = lineWidth
-            end
-        end
-        
-        local padding = strIcon and 50 or 20
-        
-        cachedTooltipData = {
-            wrappedText = wrappedText,
-            lines = lines,
-            width = maxLineWidth + padding,
-            height = (#lines * lineHeight) + 10,
-            lineHeight = lineHeight,
-            textX = strIcon and 38 or 10
-        }
-        
-        return cachedTooltipData
+--- Calculates the position (x, y) for a specified parent panel based on the desired position string or integer.
+-- @param parent The parent panel for which the position is calculated.
+-- @param pos: The desired position (string or number, e.g., 'TOP', 'CENTER', etc.).
+-- @param pad: The padding value (optional, defaults to 0).
+-- @return number, number:The calculated x and y coordinates.
+function DMetaPanel:GetPosition(pos, pad)
+    -- check > valid parent
+    if (not self:IsValid()) then
+        return 0, 0
     end
 
-    local function Tooltip(Panel)
-        if (not UI:valid(Panel)) then
+    -- validate > vars
+    pos = _isnumber(pos) and pos or _isstring(pos) and pos or 5
+    pad = _isnumber(pad) and pad or 0
+
+    -- define > vars
+    local parent_w, parent_h = self:GetSize()
+    local x, y  = 0, 0
+
+    if (pos == 'TOP' or pos == 8) then -- top
+        x, y = _ScrW() / 2 - parent_w / 2, pad
+    elseif (pos == 'TOP_RIGHT' or pos == 9) then -- top-right
+        x, y = _ScrW() - parent_w - 20, pad
+    elseif (pos == 'RIGHT' or pos == 6) then -- right
+        x, y = _ScrW() - parent_w - pad, ((_ScrH() / 2) - (parent_h / 2))
+    elseif (pos == 'BOTTOM_RIGHT' or pos == 3) then -- bottom-right
+        x, y = _ScrW() - parent_w - pad, _ScrH() - parent_h - pad
+    elseif (pos == 'BOTTOM' or pos == 2) then -- bottom
+        x, y = _ScrW() / 2 - parent_w / 2, _ScrH() - parent_h - pad
+    elseif(pos == 'BOTTOM_LEFT' or pos == 1) then -- bottom-left
+        x, y = pad, _ScrH() - parent_h - pad
+    elseif (pos == 'LEFT' or pos == 4) then -- left
+        x, y = pad, ((_ScrH() / 2) - (parent_h / 2))
+    elseif (pos == 'TOP_LEF' or pos == 7) then -- top-left
+        x, y = pad, pad
+    elseif (pos == 'CENTER' or pos == 5) then -- center
+        x, y  = ((_ScrW() / 2) - (parent_w / 2)), ((_ScrH() / 2) - (parent_h / 2))
+    end
+
+    return x, y
+end
+
+--- Makes the parent panel appear on the screen with a fading effect.
+-- @param pos: The desired position for the panel (string or number, optional, defaults to 'CENTER').
+-- @param time: The duration of the fade effect (optional, defaults to 0.3 seconds).
+-- @param func: The callback function to be executed after the fade effect completes (optional).
+-- @return nil
+function DMetaPanel:ApplyAppear(pos, time, func)
+    if (not self:IsValid()) then
+        return
+    end
+
+    local pad = 20
+    pos = (_isnumber(pos) and pos or _isstring(pos) and pos) or 5
+    time = (_isnumber(time) and time) or 0.3
+
+    -- default size
+    local x, y = self:GetPosition(pos, pad)
+    self:SetAlpha(0)
+    self:SetPos(x, y)
+    self:AlphaTo(255, time or 0, 0, function()
+        if _isfunction(func) then
+            func()
+        else
             return
         end
-
-        local data = CalculateTooltipData()
-        local lbl = DCustomUtils(self)
-        
-        lbl:SetSize(data.width, data.height)
-        lbl:SetMouseInputEnabled(false)
-        lbl:SetAlpha(0)
-        lbl:AlphaTo(255, 0.1)
-        lbl:SetDrawOnTop(true)
-        lbl:MakePopup()
-
-        local SW, SH = DanLib.ScrW, DanLib.ScrH
-        local tooltipWidth, tooltipHeight = data.width, data.height
-        
-        lbl:ApplyEvent('Think', function(sl)
-            if (not UI:valid(Panel) or not Panel:IsVisible()) then
-                sl:Remove()
-                return
-            end
-
-            local mouse_x, mouse_y = _guiMouseX(), _guiMouseY()
-            
-            if mouse_x < 0 or mouse_x > SW or mouse_y < 0 or mouse_y > SH then
-                sl:Remove()
-                return
-            end
-
-            local pos_x, pos_y = Panel:LocalToScreen(0, 0)
-            local PanelWide, PanelTall = Panel:GetWide(), Panel:GetTall()
-
-            if (not PanelWide or not PanelTall or PanelWide <= 0 or PanelTall <= 0) then
-                sl:Remove()
-                return
-            end
-
-            if mouse_x < pos_x or mouse_x > pos_x + PanelWide or mouse_y < pos_y or mouse_y > pos_y + PanelTall then
-                sl:Remove()
-                return
-            end
-
-            local x, y
-            if (align == RIGHT) then
-                x = pos_x + PanelWide + 10
-                y = pos_y + PanelTall * 0.5 - tooltipHeight * 0.5
-            elseif (align == LEFT) then
-                x = pos_x - tooltipWidth - 10
-                y = pos_y + PanelTall * 0.5 - tooltipHeight * 0.5
-            elseif (align == TOP) then
-                x = pos_x + PanelWide * 0.5 - tooltipWidth * 0.5
-                y = pos_y - tooltipHeight - 10
-            elseif (align == BOTTOM) then
-                x = pos_x + PanelWide * 0.5 - tooltipWidth * 0.5
-                y = pos_y + PanelTall + 10
-            else
-                x = mouse_x + 14
-                y = mouse_y + 14
-            end
-
-            sl:SetPos(clamp(x, 0, SW - tooltipWidth), clamp(y, 0, SH - tooltipHeight))
-        end)
-        
-        -- Pre-calculate startY for drawing
-        local startY = 5
-        local lines = data.lines
-        local lineHeight = data.lineHeight
-        local textX = data.textX
-        
-        lbl:ApplyEvent(nil, function(sl, w, h)
-            DanLib.DrawShadow:Begin()
-            local x, y = sl:LocalToScreen(0, 0)
-            DUtils:DrawRoundedBox(x, y, w, h, DBase:Theme('primary_notifi'))
-            DanLib.DrawShadow:End(1, 1, 1, 255, 0, 0, false)
-
-            if strIcon then
-                DUtils:DrawIconOrMaterial(14, h * 0.5 - 9, 18, strIcon, strColor)
-            end
-            
-            -- Draw each line with color tags preserved
-            for i = 1, #lines do
-                local yPos = startY + (i - 1) * lineHeight + lineHeight * 0.5
-                DUtils:DrawParseText(lines[i], defaultFont, textX, yPos, strColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-            end
-        end)
-        
-        return lbl
-    end
-
-    self:CustomUtils()
-    self:ApplyEvent('OnCursorEntered', function(sl)
-        if UI:valid(sl.tooltip) then 
-            sl.tooltip:Remove() 
-        end
-        sl.tooltip = Tooltip(sl)
     end)
-
-    self:ApplyEvent('OnCursorExited', function(sl)
-        if UI:valid(sl.tooltip) then 
-            sl.tooltip:Remove() 
-        end
-    end)
-
-    return self
 end
+
+
 
 
 
@@ -437,9 +452,6 @@ end
  */
 
 
-
--- DanLib UI Module
-DanLibUI = {}
 local TransitionTime = 0.15
 
 --- Eases a value over time using a cubic polynomial.
@@ -448,7 +460,7 @@ local TransitionTime = 0.15
 -- @param c (number): The change in value.
 -- @param d (number): The duration.
 -- @return (number): The eased value.
-function DanLibUI:Ease(t, b, c, d)
+function DUI:Ease(t, b, c, d)
     t = t / d
     local ts = t * t
     local tc = ts * t
@@ -460,13 +472,13 @@ end
 -- @param to (Color): The target color.
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
-function metaPanel:ApplyLerpColor(var, to, duration, callback)
+function DMetaPanel:ApplyLerpColor(var, to, duration, callback)
     duration = duration or TransitionTime
     local color = self[var]
     local anim = self:NewAnimation(duration)
     anim.Color = to
     anim.Think = function(anim, pnl, fract)
-        local newFract = DanLibUI:Ease(fract, 0, 1, 1)
+        local newFract = DUI:Ease(fract, 0, 1, 1)
         if (not anim.StartColor) then
             anim.StartColor = color
         end
@@ -484,17 +496,17 @@ end
 -- @param to (Vector): The target vector.
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
-function metaPanel:ApplyLerpVector(var, to, duration, callback)
+function DMetaPanel:ApplyLerpVector(var, to, duration, callback)
     duration = duration or TransitionTime
     local vector = self[var]
     local anim = self:NewAnimation(duration)
     anim.Vector = to
     anim.Think = function(anim, pnl, fract)
-        local newFract = DanLibUI:Ease(fract, 0, 1, 1)
+        local newFract = DUI:Ease(fract, 0, 1, 1)
         if (not anim.StartVector) then
             anim.StartVector = vector
         end
-        self[var] = DanLibUI:LerpVector(newFract, anim.StartVector, anim.Vector)
+        self[var] = DUI:LerpVector(newFract, anim.StartVector, anim.Vector)
     end
     anim.OnEnd = function()
         if callback then
@@ -508,17 +520,17 @@ end
 -- @param to (Angle): The target angle.
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
-function metaPanel:ApplyLerpAngle(var, to, duration, callback)
+function DMetaPanel:ApplyLerpAngle(var, to, duration, callback)
     duration = duration or TransitionTime
     local angle = self[var]
     local anim = self:NewAnimation(duration)
     anim.Angle = to
     anim.Think = function(anim, pnl, fract)
-        local newFract = DanLibUI:Ease(fract, 0, 1, 1)
+        local newFract = DUI:Ease(fract, 0, 1, 1)
         if (not anim.StartAngle) then
             anim.StartAngle = angle
         end
-        self[var] = DanLibUI:LerpAngle(newFract, anim.StartAngle, anim.Angle)
+        self[var] = DUI:LerpAngle(newFract, anim.StartAngle, anim.Angle)
     end
     anim.OnEnd = function()
         if callback then
@@ -527,10 +539,10 @@ function metaPanel:ApplyLerpAngle(var, to, duration, callback)
     end
 end
 
---- Ends all currently running animations for the panel.
-function metaPanel:ApplyEndAnimations()
-    for i, v in pairs(self.m_AnimList or {}) do
-        if (v.OnEnd) then
+-- Ends all currently running animations for the panel.
+function DMetaPanel:ApplyEndAnimations()
+    for i, v in _pairs(self.m_AnimList or { }) do
+        if v.OnEnd then
             v:OnEnd(self)
         end
         self.m_AnimList[i] = nil
@@ -542,13 +554,13 @@ end
 -- @param to (number): The target value.
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
-function metaPanel:ApplyLerp(var, to, duration, callback)
+function DMetaPanel:ApplyLerp(var, to, duration, callback)
     duration = duration or TransitionTime
     local varStart = self[var]
     local anim = self:NewAnimation(duration)
     anim.Goal = to
     anim.Think = function(anim, pnl, fract)
-        local newFract = DanLibUI:Ease(fract, 0, 1, 1)
+        local newFract = DUI:Ease(fract, 0, 1, 1)
         if (not anim.Start) then
             anim.Start = varStart
         end
@@ -566,12 +578,12 @@ end
 -- @param y (number): The target y-coordinate.
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
-function metaPanel:ApplyLerpMove(x, y, duration, callback)
+function DMetaPanel:ApplyLerpMove(x, y, duration, callback)
     duration = duration or TransitionTime
     local anim = self:NewAnimation(duration)
     anim.Pos = _Vector(x, y)
     anim.Think = function(anim, pnl, fract)
-        local newFract = DanLibUI:Ease(fract, 0, 1, 1)
+        local newFract = DUI:Ease(fract, 0, 1, 1)
         if (not anim.StartPos) then
             anim.StartPos = _Vector(pnl.x, pnl.y, 0)
         end
@@ -589,12 +601,12 @@ end
 -- @param y (number): The target y-coordinate.
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
-function metaPanel:ApplyLerpMoveY(y, duration, callback)
+function DMetaPanel:ApplyLerpMoveY(y, duration, callback)
     duration = duration or TransitionTime
     local anim = self:NewAnimation(duration)
     anim.Pos = y
     anim.Think = function(anim, pnl, fract)
-        local newFract = DanLibUI:Ease(fract, 0, 1, 1)
+        local newFract = DUI:Ease(fract, 0, 1, 1)
         if (not anim.StartPos) then
             anim.StartPos = pnl.y
         end
@@ -612,12 +624,12 @@ end
 -- @param x (number): The target x-coordinate.
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
-function metaPanel:ApplyLerpMoveX(x, duration, callback)
+function DMetaPanel:ApplyLerpMoveX(x, duration, callback)
     duration = duration or TransitionTime
     local anim = self:NewAnimation(duration)
     anim.Pos = x
     anim.Think = function(anim, pnl, fract)
-        local newFract = DanLibUI:Ease(fract, 0, 1, 1)
+        local newFract = DUI:Ease(fract, 0, 1, 1)
         if (not anim.StartPos) then
             anim.StartPos = pnl.x
         end
@@ -636,10 +648,10 @@ end
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
 -- @param easeFunc (function): Optional custom easing function.
-function metaPanel:ApplyLerpHeight(height, duration, callback, easeFunc)
+function DMetaPanel:ApplyLerpHeight(height, duration, callback, easeFunc)
     duration = duration or TransitionTime
     easeFunc = easeFunc or function(a, b, c, d)
-        return DanLibUI:Ease(a, b, c, d)
+        return DUI:Ease(a, b, c, d)
     end
 
     local anim = self:NewAnimation(duration)
@@ -663,10 +675,10 @@ end
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
 -- @param easeFunc (function): Optional custom easing function.
-function metaPanel:ApplyLerpWidth(width, duration, callback, easeFunc)
+function DMetaPanel:ApplyLerpWidth(width, duration, callback, easeFunc)
     duration = duration or TransitionTime
     easeFunc = easeFunc or function(a, b, c, d)
-        return DanLibUI:Ease(a, b, c, d)
+        return DUI:Ease(a, b, c, d)
     end
 
     local anim = self:NewAnimation(duration)
@@ -690,12 +702,12 @@ end
 -- @param h (number): The target height.
 -- @param duration (number): The duration of the animation.
 -- @param callback (function): Optional callback function called when the animation ends.
-function metaPanel:ApplyLerpSize(w, h, duration, callback)
+function DMetaPanel:ApplyLerpSize(w, h, duration, callback)
     duration = duration or TransitionTime
     local anim = self:NewAnimation(duration)
     anim.Size = _Vector(w, h)
     anim.Think = function(anim, pnl, fract)
-        local newFract = DanLibUI:Ease(fract, 0, 1, 1)
+        local newFract = DUI:Ease(fract, 0, 1, 1)
         if (not anim.StartSize) then
             anim.StartSize = _Vector(pnl:GetWide(), pnl:GetWide(), 0)
         end

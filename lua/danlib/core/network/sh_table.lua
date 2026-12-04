@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   The file provides a comprehensive interface for handling table operations in the project,
@@ -55,11 +55,6 @@
  *                  - Sorting a table by a specific member (SortByMember).
  *                  - Sorting a table in descending order (SortDesc).
  *                  - Converting a table to a string (ToString).
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -383,25 +378,17 @@ function DTable:InsertAt(tab, position, value)
     return tab
 end
 
---- Function to merge two tables
--- @param tbl1: The first table.
--- @param tbl2: The second table to merge into the first.
--- @return: A new table containing merged values from both tables.
-function DTable:Merge(tbl1, tbl2)
+--- Merge two tables using Garry's Mod's table.Merge behavior.
+-- @param tbl1: The destination table, modified in place.
+-- @param tbl2: The source table to merge into the destination.
+-- @param forceOverride: Replace nested tables instead of merging them recursively.
+-- @return: The destination table.
+function DTable:Merge(tbl1, tbl2, forceOverride)
     if (not checkTable(tbl1, 'Merge') or not checkTable(tbl2, 'Merge')) then
         return { }
     end
 
-    local merged = { }
-    for k, v in _pairs(tbl1) do
-        merged[k] = v
-    end
-
-    for k, v in _pairs(tbl2) do
-        merged[k] = v
-    end
-
-    return merged
+    return table.Merge(tbl1, tbl2, forceOverride)
 end
 
 --- Function to move elements within a table

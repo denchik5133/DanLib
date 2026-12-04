@@ -7,23 +7,20 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
  
 
 
-DanLib_AddonsName = 'DanLib Basic Library'
-DanLib_Version = '3.5.0'
-DanLib_Author = '76561198405398290'
+DanLib_AddonsName = 'DanLib'
+DanLib_Version = '4.0.0'
+DanLib_Author = '76561199493672657'
 DanLib_Key = 'DanLib-8f3A5c2E-9d1B7e4A-6c8F2b5D'
 DanLib_ReleaseDate = '10/4/2023'
 DanLib_License = 'MIT'
@@ -168,7 +165,7 @@ end
 -- Loads all core modules and components in the correct order
 local function Start()
     local loader = DanLib.Func.CreateLoader({
-        githubName = 'DanLib Basic Library',
+        githubName = DanLib.AddonsName,
         githubAliases = { 'DanLib' },
         version = DanLib_Version,
         Key = DanLib_Key,
@@ -178,18 +175,15 @@ local function Start()
     loader:SetName('DanLib')
     loader:SetLoadDirectory('danlib')
     loader:SetStartsLoading()
-
     -- Network layer (must be loaded first)
     loader:IncludeDir('core/network')
     loadingFunctionType()
     -- Base UI components
     loader:IncludeDir('core/ui_components')
-
     -- Configuration system
     loader:IncludeDir('core/config')
     -- Metadata definitions
     loader:IncludeDir('core/meta')
-
     -- Shared utilities
     loader:IncludeDir('shared')
     loader:IncludeDir('core/shared')
@@ -199,7 +193,6 @@ local function Start()
     DanLib.Func.LoadLanguages()
     -- UI themes
     DanLib.Func.LoadThemes()
-
     -- Client utilities
     loader:IncludeDir('core/client')
     -- 3D2D world-space panel system.
@@ -222,21 +215,12 @@ local function Start()
     loader:IncludeDir('core/server')
     -- Database layer
     loader:IncludeDir('core/sqlite')
-
-    loader:IncludeDir('entities')
-
-    loader:IncludeDir('weapons')
-
     -- Gamemode integration
     DanLib.Func.LoadGamemodes()
     -- Chat commands
     DanLib.Func.LoadCommands()
-    -- Logging system
-    DanLib.Func.LoadLogs()
-
     -- Register
     loader:Register()
-    
     -- Set DanLib as ready
     DanLib.IsReady = true
 end

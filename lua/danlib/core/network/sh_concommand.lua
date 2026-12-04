@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   ConCommand utility for DanLib. Wraps GMod's concommand.* functions
@@ -21,11 +21,6 @@
  *                  - Exists: Check whether a console command is registered.
  *                  - Run: Execute a console command as a given player.
  *                  - GetTable: Return the full table of all registered console commands.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 

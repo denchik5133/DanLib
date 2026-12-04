@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   This file is designed to facilitate theme management tasks, allowing for easy customization
@@ -36,9 +36,6 @@
  *                       ['primaryColor'] = Color(255, 0, 0)
  *                  })
  *                  myTheme:Register()
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes:        Ensure that theme IDs are unique to avoid conflicts. All theme files should be placed
  *                  in the specified themes directory for proper loading.

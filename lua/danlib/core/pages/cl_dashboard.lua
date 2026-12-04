@@ -8,22 +8,17 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *   
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
  
 
 
 local DASHBOARD = DanLib.Func.CreatePage('dashboard')
-DASHBOARD:SetName('Dashboard')
+DASHBOARD:SetName(DanLib.Func:L('#dashboard'))
 DASHBOARD:SetOrder(1)
 DASHBOARD:SetIcon('fQgAszu')
 DASHBOARD:SetID('dashboard')

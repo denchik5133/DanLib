@@ -1,189 +1,42 @@
 /***
  *   @addon         DanLib
- *   @component     UI Sidebar | Sidenav
+ *   @component     UI Sidenav
  *   @license       MIT License
- *   @version       1.0.1
+ *   @version       1.0.4
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
  
 
+
 local DBase = DanLib.Func
 local DUtils = DanLib.Utils
-local DCustomUtils = DanLib.CustomUtils.Create
 
-function DBase.CreateUISidebar(parent)
-	local PANEL = DCustomUtils(parent)
+local NAVIGATION = DanLib.UiPanel()
 
-	PANEL:Pin(LEFT)
-	PANEL:SetWide(50)
+local _IsValid = IsValid
+local _floor = math.floor
+local _Color = Color
+local _max = math.max
+local _min = math.min
 
-	PANEL.selectedBtn = nil
-	PANEL.selectedPanel = nil
-
-	PANEL.tabCount = 0
-	PANEL.fadeSpeed = 0.1
-
-	PANEL.loadedPanels = { }
-	PANEL.pags = { }
-
-	PANEL.accentColor = nil
-
-	PANEL.SetAccentColor = function(self, color)
-		self.accentColor = color
-	end
-
-	PANEL.SetFadeSpeed = function(self, speed)
-		self.fadeSpeed = speed
-	end
-
-	PANEL.SetBackground = function(self, color)
-		self.background = color
-	end 
-
-	PANEL.SwitchTab = function(self, tab, panel)
-		if (not self.loadedPanels[panel]) then
-			local pStr = panel
-
-			panel = self:GetParent():Add(panel)
-			panel:CustomUtils()
-			panel:Pin(FILL, 8)
-
-			if panel.FillPanel then
-				panel:FillPanel()
-			end
-
-			self.loadedPanels[pStr] = panel
-		else
-			panel = self.loadedPanels[panel]
-		end
-
-		self.selectedBtn = tab
-
-		if (self.selectedPanel == panel) then 
-			return 
-		end
-
-		if (self.tabCount == 0) then
-			panel:SetVisible(true)
-		else
-			local prevPanel = self.selectedPanel
-
-			if (IsValid(prevPanel)) then
-				prevPanel:ApplyFadeOutPanel(self.fadeSpeed, function()
-					panel:ApplyFadeInPanel(self.fadeSpeed)
-				end)
-			end
-		end
-
-		self.selectedPanel = panel
-	end
-
-	PANEL.AddPage = function(self, text, icon, panel, sAlign)
-		local Button = DBase:CreateButton(self)
-		Button:Pin(sAlign and BOTTOM or TOP, 4)
-		Button:SetTall(44)
-
-		if (self.tabCount == 0) then
-			self:SwitchTab(Button, panel)
-		end
-
-		local Margin = 2
-		Button.Enabled = true
-		Button:ApplyTooltip(text, nil, nil, LEFT)
-		Button.s = 24
-		Button:ApplyEvent(nil, function(sl, w, h)
-			if (sl:GetParent().selectedBtn == sl) then
-				DUtils:DrawRect(0, 0, w, h, sl:GetParent().accentColor or DBase:Theme('button_hovered', 150))
-				-- DUtils:DrawRect(0, 0, Margin, h, sl:GetParent().accentColor or DBase:Theme('decor2'))
-			end
-
-			local icons = icon
-			if icons then
-				if isstring(icons) then
-					DUtils:DrawIcon(w / 2 + Margin / 2 - sl.s / 2, h / 2 - sl.s / 2, sl.s, sl.s, icons, DBase:Theme('mat', 150))
-				else
-					DUtils:DrawMaterial(w / 2 + Margin / 2 - sl.s / 2, h / 2 - sl.s / 2, sl.s, sl.s, DBase:Theme('mat', 150), icons)
-				end
-			end
-		end)
-
-		Button.SetActive = function(sl, bool)
-			sl:SetEnabled(bool)
-			sl:SetCursor(bool and 'none' or 'no')
-
-			sl.Enabled = false
-		end
-
-		Button.DoClick = function()
-			self:SwitchTab(Button, panel)
-		end
-
-		self.tabCount = self.tabCount + 1
-		self.pags[Button] = panel
-
-		return Button
-	end
-
-	PANEL.AddCloseButton = function(self, text, icon, func)
-		text = text or DBase:L('#close')
-		icon = icon or DanLib.Config.Materials['Close']
-
-		local Button = DBase:CreateButton(self)
-		Button:Pin(BOTTOM, 4)
-		Button:SetTall(40)
-		Button:ApplyTooltip(text, nil, nil, LEFT)
-		Button.s = 24
-		Button:ApplyEvent(nil, function(sl, w, h)
-			local icons = icon
-			if icons then
-				DUtils:DrawIconOrMaterial(w / 2 - sl.s / 2, h / 2 - sl.s / 2, sl.s, icons, DBase:Theme('mat', 150))
-			end
-		end)
-
-		if func then
-			Button.DoClick = func
-		end
-
-		return Button
-	end
-
-	PANEL.Paint = function(self, w, h)
-		DUtils:DrawRect(0, 0, w, h, self.background or DBase:Theme('secondary_dark'))
-	end
-	PANEL:ApplyShadow(10, false)
-
-	return PANEL
-end
-
-
-local NAVIGATION, Constructor = DanLib.UiPanel()
--- Accessors for icon colors
-NAVIGATION:Accessor('IconColor', Constructor.Color)
-NAVIGATION:Accessor('IconHover', Constructor.Color)
+local ICON_SIZE = 24
+local INACTIVE_ICON_COLOR = _Color(100, 100, 100)
 
 --- Initializes the navigation panel
 function NAVIGATION:Init()
-	-- Set default colors
-	self:SetIconHover(255, 255, 255)
-
 	-- Layout configuration
 	self:Dock(LEFT)
-	self:DockPadding(8, 8, 8, 8)
-	self:SetWide(50)
+	self:DockPadding(6, 8, 6, 8)
+	self:SetWide(52)
 
 	-- Container for the icons
 	self.container = self:Add('EditablePanel')
@@ -192,26 +45,38 @@ function NAVIGATION:Init()
 	-- Layout for the pages
 	self.pages = self.container:Add('DIconLayout')
 	self.pages:Dock(FILL)
-	self.pages:SetSpaceY(10)
+	self.pages:SetSpaceY(4)
 
 	self.activeTab = nil
+	self._lastActiveTab = nil
 
 	-- Close button with functionality
-	local close = self:AddIcon(DanLib.Config.Materials['Close'], DanLib.Func:L('#close'), function()
+	self.closeButton = self:AddIcon(DanLib.Config.Materials['Close'], DBase:L('#close'), function()
 		self.Container:SetAlpha(180)
 		self.Container:AlphaTo(0, 0.3)
         self.MainMenu:SetAlpha(255)
         self.MainMenu:AlphaTo(0, 0.2, 0, function()
+            DBase:TutorialSequence('DanLib', 'conclusion', 'menu_closed')
             self.MainMenu:Remove()
-            DanLib.Func:TutorialSequence(4, 7)
         end)
 
-        if IsValid(DANLIB_TUTORIAL) then
+        if _IsValid(DANLIB_TUTORIAL) then
             DANLIB_TUTORIAL:SetAlpha(255)
             DANLIB_TUTORIAL:AlphaTo(0, 0.2)
         end
 	end)
-	close:Dock(BOTTOM)
+	self.closeButton:Dock(BOTTOM)
+end
+
+--- Shows or hides the built-in close button.
+-- @param visible (boolean): Whether the close button should be visible.
+-- @return (Panel): Returns self for method chaining.
+function NAVIGATION:SetCloseButtonVisible(visible)
+	if _IsValid(self.closeButton) then
+		self.closeButton:SetVisible(visible == true)
+	end
+
+	return self
 end
 
 --- Adds a new tab to the navigation
@@ -229,62 +94,81 @@ end
 -- @param parent: The parent panel for the icon
 -- @return The created icon panel
 function NAVIGATION:AddIcon(ico, name, cback, parent)
-	local icon = (parent or self.container):Add('EditablePanel'):CustomUtils()
-	icon:SetSize(36, 36)
-	-- icon:SetColor(self:GetIconColor())
-	icon:SetCursor('hand')
-	icon.hovered = false
-	icon.size = 24
-	icon.ActivColor = DanLib.Func:Theme('mat', 150)
+	local isPageTab = parent == self.pages
+	local buttonParent = parent or self.container
+	local initialIconColor = isPageTab and INACTIVE_ICON_COLOR or DBase:Theme('mat', 150)
+	local button = DBase.CreateUIButton(buttonParent, {
+		background = false,
+		hover = { DBase:Theme('button_hovered', 40), nil, 6 },
+		size = { 40, 40 },
+		icon = { ico, initialIconColor, ICON_SIZE },
+		tooltip = { name, nil, nil, LEFT },
+		think = function(sl)
+			local availableSize = buttonParent:GetWide()
+			if (availableSize <= 0) then
+				return
+			end
 
-	-- Draw the icon
-	icon:ApplyEvent(nil, function(sl, w, h)
-	    DUtils:DrawIconOrMaterial(w / 2 - sl.size / 2, h / 2 - sl.size / 2, sl.size, ico, sl.ActivColor)
-	end)
+			local targetSize = _floor(availableSize)
+			if (sl:GetWide() ~= targetSize or sl:GetTall() ~= targetSize) then
+				sl:SetSize(targetSize, targetSize)
+			end
 
-	-- Handle hover effects
-	icon:ApplyEvent('Think', function(sl)
-		if (sl.hovered ~= sl:IsHovered()) then
-			sl.hovered = sl:IsHovered()
-			sl:Stop()
-			sl:ColorTo(sl.hovered and self:GetIconHover() or self:GetIconColor(), 0.3)
-		end
-	end)
+			local targetIconSize = _max(1, _min(ICON_SIZE, targetSize - 12))
+			if (sl._navigationIconSize ~= targetIconSize) then
+				sl._navigationIconSize = targetIconSize
+				if sl._navigationIcon then
+					sl:SetIcon(sl._navigationIcon, sl._iconColor, targetIconSize)
+				end
+			end
+		end,
+		paint = isPageTab and function(sl, w, h)
+			if sl._navigationActive then
+				DUtils:DrawRoundedBox(0, 0, w, h, DBase:Theme('button_hovered', 50))
+				local indicatorHeight = _max(0, _min(22, h - 12))
+				if (indicatorHeight > 0) then
+					DUtils:DrawRoundedBox(0, (h - indicatorHeight) * 0.5, 3, indicatorHeight, DBase:Theme('decor'))
+				end
+			end
+		end or nil,
+		click = cback and function(sl)
+			cback(sl)
 
-	-- Handle click events
-	icon:ApplyEvent('OnMouseReleased', function(sl, mcode)
-		if (mcode == MOUSE_LEFT and sl.Click) then
-			sl:Click()
-			self.activeTab = icon
-            self:UpdateActiveTab()
-		end
-	end)
+			if (self.activeTab ~= sl) then
+				self.activeTab = sl
+				self:UpdateActiveTab()
+			end
+		end or nil
+	})
 
-	icon:ApplyTooltip(name, nil, nil, LEFT)
-	icon.Click = cback
+	button._navigationIcon = ico
+	button._navigationIconSize = ICON_SIZE
+	button.Click = cback
 
-	return icon
+	return button
 end
 
---- Updates the visual state of the active tab
+-- Updates the visual state of the active tab
 function NAVIGATION:UpdateActiveTab()
-    for _, child in ipairs(self.pages:GetChildren()) do
-        if (child == self.activeTab) then
-            child.ActivColor = DanLib.Func:Theme('mat', 150) -- Colour for the active tab
-        else
-            child.ActivColor = Color(100, 100, 100) -- Colour for inactive tabs
-        end
-    end
+	local activeTab = self.activeTab
+	local previousTab = self._lastActiveTab
+
+	if (_IsValid(previousTab) and previousTab ~= activeTab and previousTab._navigationIcon) then
+		previousTab._navigationActive = false
+		previousTab:SetIcon(previousTab._navigationIcon, INACTIVE_ICON_COLOR, previousTab._navigationIconSize)
+	end
+
+	if (_IsValid(activeTab) and activeTab._navigationIcon) then
+		activeTab._navigationActive = true
+		activeTab:SetIcon(activeTab._navigationIcon, DBase:Theme('mat', 150), activeTab._navigationIconSize)
+	end
+
+	self._lastActiveTab = activeTab
 end
 
---- Layout function for custom layout logic
-function NAVIGATION:PerformLayout(w, h)
-	-- Custom layout logic can be added here if needed
-end
-
---- Paint function for custom drawing
+-- Paint function for custom drawing
 function NAVIGATION:Paint(w, h)
-	DUtils:DrawRect(0, 0, w, h, DanLib.Func:Theme('secondary_dark'))
+	DUtils:DrawRoundedLeftBox(0, 0, w, h, DBase:Theme('secondary_dark'))
 end
 
 NAVIGATION:Register('DanLib.UI.Sidenav')

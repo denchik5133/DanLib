@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   The file is designed to facilitate the creation and management of user interface classes,
@@ -36,9 +36,6 @@
  *                  - To create a new instance: local instance = MyClass:new()
  *                  - To set a property value: instance:SetMyProperty('value')
  *                  - To get a property value: local value = instance:GetMyProperty()
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         Ensure that all constructors and properties are correctly defined to avoid errors
  *                  when creating instances of the UI class.

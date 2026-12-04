@@ -8,13 +8,10 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *   
  *   @description   Unified Debug System for DanLib (Client & Server)
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/DanLib
  */
 
 

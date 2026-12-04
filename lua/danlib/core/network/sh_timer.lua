@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Timer utility for DanLib. Wraps all GMod timer.* functions with
@@ -28,11 +28,6 @@
  *                  - Stop: Stop a timer (resets it without removing).
  *                  - RepsLeft: Get the number of repetitions remaining.
  *                  - TimeLeft: Get the time remaining until the next fire.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 

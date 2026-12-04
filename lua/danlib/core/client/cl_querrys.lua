@@ -2,23 +2,18 @@
  *   @addon         DanLib
  *   @component     UI Popup
  *   @license       MIT License
- *   @version       2.0.1
+ *   @version       2.0.2
  *   @release_date  16/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
-*/
+ */
 
 
 
@@ -28,19 +23,17 @@ local DCustomUtils = DanLib.CustomUtils.Create
 
 local vgui = vgui
 local string = string
-local upper = string.upper
-local lerp = Lerp
+local _upper = string.upper
+local _Lerp = Lerp
 local _IsValid = IsValid
-local _Explode = string.Explode
 local _stringformat = string.format
-local _sub = string.gsub
-local _select = select
 local _max = math.max
+local _Color = Color
 local _ColorAlpha = ColorAlpha
 
-local defaultFont = 'danlib_font_20'
-local cancelColor = Color(236, 57, 62)
-local confirmColor = Color(106, 178, 242)
+local defaultFont = 'danlib_font_18'
+local cancelColor = _Color(236, 57, 62)
+local confirmColor = _Color(106, 178, 242)
 
 if _IsValid(DANLIB_POPUPS) then
     DANLIB_POPUPS:Remove()
@@ -52,7 +45,7 @@ end
 -- @param font (string): Font to use for measurement
 -- @param maxWidth (number): Maximum width for text wrapping
 -- @return table: {width, height}
-local function CalculateTextDimensions(text, font, maxWidth)
+local function _CalculateTextDimensions(text, font, maxWidth)
     font = font or defaultFont
     maxWidth = maxWidth or 400
 
@@ -75,13 +68,9 @@ end
 -- @param st (boolean): If true, the cancel button will not be displayed (default: false)
 --
 -- Example Usage:
---    DBase:QueriesPopup(
---        'DELETE CATEGORY',
---        'Are you sure you want to delete "{color:red}Prop Abuse{/color:}"?\n\n' ..
---        '{color:orange}Warning:{/color:} This cannot be undone!',
---        nil,
---        function() print('Confirmed!') end
---    )
+--      DBase:QueriesPopup('DELETE CATEGORY', 'Are you sure you want to delete "{color:red}Prop Abuse{/color}"?\n\n{color:orange}Warning:{/color} This cannot be undone!', nil, function()
+--          print('Confirmed!')
+--      end)
 function DBase:QueriesPopup(title, text, confirmText, confirmFunc, cancelText, cancelFunc, st)
     -- Set default values
     confirmText = confirmText or DBase:L('confirm')
@@ -95,16 +84,15 @@ function DBase:QueriesPopup(title, text, confirmText, confirmFunc, cancelText, c
     DANLIB_POPUPS = Container
     Container:BackgroundCloseButtonShow(false)
     Container:CloseButtonShow(false)
-    Container:SetHeader(upper(title))
+    Container:SetHeader(_upper(title))
 
-    -- Calculating the height using CalculateTextDimensions
+    -- Calculating the height using _CalculateTextDimensions
     local maxTextWidth = 400
-    local textData = CalculateTextDimensions(text, defaultFont, maxTextWidth)
+    local textData = _CalculateTextDimensions(text, defaultFont, maxTextWidth)
 
     -- Store for rendering
     Container.OriginalText = text
     Container.MaxTextWidth = maxTextWidth
-    Container.buttonW = DBase:Scale(170)
 
     -- Adding padding for visual comfort
     local popupWidth = _max(450, textData.width + 50)
@@ -132,9 +120,9 @@ function DBase:QueriesPopup(title, text, confirmText, confirmFunc, cancelText, c
     -- Create cancel button if not suppressed
     if (not st) then
         Container.ButtonContainer.ButtonCancel = DBase.CreateUIButton(Container.ButtonContainer, {
-            background = { nil },
+            background = false,
             dock_indent = { RIGHT, 6 },
-            wide = Container.buttonW,
+            autoWidth = 20,
             hover = { _ColorAlpha(cancelColor, 50), nil, 6 },
             text = { cancelText, defaultFont, nil, nil, cancelColor },
             click = function()
@@ -148,9 +136,9 @@ function DBase:QueriesPopup(title, text, confirmText, confirmFunc, cancelText, c
 
     -- Create confirm button
     Container.ButtonContainer.ButtonConfirm = DBase.CreateUIButton(Container.ButtonContainer, {
-        background = { nil },
+        background = false,
         dock_indent = { RIGHT, 6 },
-        wide = Container.buttonW,
+        autoWidth = 20,
         hover = { _ColorAlpha(confirmColor, 50), nil, 6 },
         text = { confirmText, defaultFont, nil, nil, confirmColor },
         click = function()
@@ -176,13 +164,9 @@ end
 -- @param verification (function): Optional validation function(text) -> boolean
 --
 -- Example Usage:
---    DBase:RequestTextPopup(
---        'NEW CATEGORY',
---        'Enter the name for the new report category\n{color:gray}Example: "Prop Abuse", "RDM"{/color:}',
---        '',
---        nil,
---        function(input) print('User input:', input) end
---    )
+--      DBase:RequestTextPopup('NEW CATEGORY', 'Enter the name for the new report category\n{color:gray}Example: "Prop Abuse", "RDM"{/color}', '', nil, function(input)
+--          print('User input:', input)
+--      end)
 function DBase:RequestTextPopup(title, text, default, confirmText, confirmFunc, cancelText, cancelFunc, verification)
     -- Setting default values
     default = default or ''
@@ -196,12 +180,11 @@ function DBase:RequestTextPopup(title, text, default, confirmText, confirmFunc, 
     DANLIB_POPUPS = Container
     Container:BackgroundCloseButtonShow(false)
     Container:CloseButtonShow(false)
-    Container:SetHeader(upper(title))
-    Container.buttonW = DBase:Scale(150)
+    Container:SetHeader(_upper(title))
 
     -- Calculate text dimensions
     local maxTextWidth = 400
-    local textData = CalculateTextDimensions(text, defaultFont, maxTextWidth)
+    local textData = _CalculateTextDimensions(text, defaultFont, maxTextWidth)
 
     Container.OriginalText = text
     Container.MaxTextWidth = maxTextWidth
@@ -227,7 +210,7 @@ function DBase:RequestTextPopup(title, text, default, confirmText, confirmFunc, 
 
     -- Text entry
     Container.TextEntry = DBase.CreateTextEntry(Container)
-    Container.TextEntry:PinMargin(TOP, 10, nil, 15)
+    Container.TextEntry:PinMargin(TOP, 15, nil, 15)
     Container.TextEntry:SetTall(textEntryHeight)
     Container.TextEntry:SetValue(default)
     Container.TextEntry:SetUpdateOnType(true)
@@ -240,9 +223,9 @@ function DBase:RequestTextPopup(title, text, default, confirmText, confirmFunc, 
 
     -- Cancel button
     Container.ButtonContainer.ButtonCancel = DBase.CreateUIButton(Container.ButtonContainer, {
-        background = { nil },
+        background = false,
         dock_indent = { RIGHT, 6 },
-        wide = Container.buttonW,
+        autoWidth = 20,
         hover = { _ColorAlpha(cancelColor, 50), nil, 6 },
         text = { cancelText, defaultFont, nil, nil, cancelColor },
         click = function()
@@ -255,9 +238,9 @@ function DBase:RequestTextPopup(title, text, default, confirmText, confirmFunc, 
 
     -- Confirm button
     Container.ButtonContainer.ButtonConfirm = DBase.CreateUIButton(Container.ButtonContainer, {
-        background = { nil },
+        background = false,
         dock_indent = { RIGHT, 6 },
-        wide = Container.buttonW,
+        autoWidth = 20,
         hover = { _ColorAlpha(confirmColor, 50), nil, 6 },
         text = { confirmText, defaultFont, nil, nil, confirmColor },
         click = function()
@@ -295,24 +278,24 @@ end
 -- @param cancelFunc (function): The function to call when the cancel button is clicked.
 --
 -- Example Usage:
---    local function OnColorConfirmed(selectedColor)
---        print('Selected color:', selectedColor)
---    end
---
---    local function OnColorCanceled()
---        print('Color selection canceled.')
---    end
---
---    DanLib.Func:RequestColorChangesPopup(
---        'Choose a Color',              -- Title
---        Color(100, 150, 200),          -- Default color
---        'Confirm',                     -- Confirmation button text
---        OnColorConfirmed,              -- Confirmation callback
---        'Cancel',                      -- Cancel button text
---        OnColorCanceled                -- Cancellation callback
---    )
+--      local function OnColorConfirmed(selectedColor)
+--         print('Selected color:', selectedColor)
+--      end
+        
+--      local function OnColorCanceled()
+--         print('Color selection canceled.')
+--      end
+        
+--      DanLib.Func:RequestColorChangesPopup(
+--         'Choose a Color',              -- Title
+--         Color(100, 150, 200),          -- Default color
+--         'Confirm',                     -- Confirmation button text
+--         OnColorConfirmed,              -- Confirmation callback
+--         'Cancel',                      -- Cancel button text
+--         OnColorCanceled                -- Cancellation callback
+--      )
 function DBase:RequestColorChangesPopup(title, default, confirmText, confirmFunc, cancelText, cancelFunc)
-    default = default or Color(255, 255, 255, 255)
+    default = default or _Color(255, 255, 255, 255)
     title = title or 'RGB Colors'
     confirmText = confirmText or DBase:L('confirm')
     cancelText = cancelText or DBase:L('cancel')
@@ -321,9 +304,8 @@ function DBase:RequestColorChangesPopup(title, default, confirmText, confirmFunc
     DANLIB_POPUPS = Container
     Container:BackgroundCloseButtonShow(false)
     Container:CloseButtonShow(false)
-    Container:SetHeader(upper(title))
-    Container.buttonW = DBase:Scale(150)
-    Container:SetPopupWide(300)
+    Container:SetHeader(_upper(title))
+    Container:SetPopupWide(384)
     Container:SetExtraHeight(350)
 
     Container.MixerEntry = DCustomUtils(Container, 'DanLib.UI.ColorMixer')
@@ -338,9 +320,9 @@ function DBase:RequestColorChangesPopup(title, default, confirmText, confirmFunc
     Container.ButtonContainer:SetTall(30)
 
     Container.ButtonContainer.ButtonCancel = DBase.CreateUIButton(Container.ButtonContainer, {
-        background = { nil },
+        background = false,
         dock_indent = { RIGHT, 6 },
-        wide = Container.buttonW,
+        autoWidth = 20,
         hover = { _ColorAlpha(cancelColor, 50), nil, 6 },
         text = { cancelText, defaultFont, nil, nil, cancelColor },
         click = function()
@@ -352,9 +334,9 @@ function DBase:RequestColorChangesPopup(title, default, confirmText, confirmFunc
     })
 
     Container.ButtonContainer.ButtonConfirm = DBase.CreateUIButton(Container.ButtonContainer, {
-        background = { nil },
+        background = false,
         dock_indent = { RIGHT, 6 },
-        wide = Container.buttonW,
+        autoWidth = 20,
         hover = { _ColorAlpha(confirmColor, 50), nil, 6 },
         text = { confirmText, defaultFont, nil, nil, confirmColor },
         click = function()
@@ -381,14 +363,9 @@ end
 -- @param cancelFunc (function): The function to call when the cancel button is clicked
 --
 -- Example Usage:
---    DBase:ComboRequestPopup(
---        'SELECT REASON',
---        'Choose the report category:\n{color:gray}This will be visible to all staff members{/color:}',
---        { 'RDM', 'RDA', 'Prop Abuse', 'Harassment' },
---        'RDM',
---        nil,
---        function(selected) print('Selected:', selected) end
---    )
+--      DBase:ComboRequestPopup('SELECT REASON', 'Choose the report category:\n{color:gray}This will be visible to all staff members{/color}', { 'RDM', 'RDA', 'Prop Abuse', 'Harassment' }, 'RDM', nil, function(selected)
+--          print('Selected:', selected)
+--      end)
 function DBase:ComboRequestPopup(title, text, options, default, confirmText, confirmFunc, cancelText, cancelFunc)
     -- Setting default values
     options = options or {}
@@ -403,12 +380,11 @@ function DBase:ComboRequestPopup(title, text, options, default, confirmText, con
     DANLIB_POPUPS = Container
     Container:BackgroundCloseButtonShow(false)
     Container:CloseButtonShow(false)
-    Container:SetHeader(upper(title))
-    Container.buttonW = DBase:Scale(150)
+    Container:SetHeader(_upper(title))
 
     -- Calculate text dimensions
     local maxTextWidth = 400
-    local textData = CalculateTextDimensions(text, defaultFont, maxTextWidth)
+    local textData = _CalculateTextDimensions(text, defaultFont, maxTextWidth)
 
     Container.OriginalText = text
     Container.MaxTextWidth = maxTextWidth
@@ -454,9 +430,9 @@ function DBase:ComboRequestPopup(title, text, options, default, confirmText, con
 
     -- Cancel button
     Container.ButtonContainer.ButtonCancel = DBase.CreateUIButton(Container.ButtonContainer, {
-        background = { nil },
+        background = false,
         dock_indent = { RIGHT, 6 },
-        wide = Container.buttonW,
+        autoWidth = 20,
         hover = { _ColorAlpha(cancelColor, 50), nil, 6 },
         text = { cancelText, defaultFont, nil, nil, cancelColor },
         click = function()
@@ -469,9 +445,9 @@ function DBase:ComboRequestPopup(title, text, options, default, confirmText, con
 
     -- Confirm button
     Container.ButtonContainer.ButtonConfirm = DBase.CreateUIButton(Container.ButtonContainer, {
-        background = { nil },
+        background = false,
         dock_indent = { RIGHT, 6 },
-        wide = Container.buttonW,
+        autoWidth = 20,
         hover = { _ColorAlpha(confirmColor, 50), nil, 6 },
         text = { confirmText, defaultFont, nil, nil, confirmColor },
         click = function()
@@ -499,20 +475,20 @@ end
 --   Supported modes: "glua" (Garry's Mod Lua), "lua" (plain Lua), "text" (no highlighting)
 --
 -- Example Usage:
---    -- GLua (default)
---    DBase:EditorPopup('EDIT SCRIPT', 'print("Hello")', 'Save', function(code)
---        print('Saved:', code)
---    end)
---
---    -- Plain Lua syntax
---    DBase:EditorPopup('EDIT LUA', myCode, 'Save', function(code)
---        RunString(code)
---    end, nil, nil, 'lua')
---
---    -- Plain text (no highlighting)
---    DBase:EditorPopup('EDIT CONFIG', myJson, 'Save', function(code)
---        util.JSONToTable(code)
---    end, nil, nil, 'text')
+--      -- GLua (default)
+--      DBase:EditorPopup('EDIT SCRIPT', 'print("Hello")', 'Save', function(code)
+--          print('Saved:', code)
+--      end)
+        
+--      -- Plain Lua syntax
+--      DBase:EditorPopup('EDIT LUA', myCode, 'Save', function(code)
+--          RunString(code)
+--      end, nil, nil, 'lua')
+        
+--      -- Plain text (no highlighting)
+--      DBase:EditorPopup('EDIT CONFIG', myJson, 'Save', function(code)
+--          util.JSONToTable(code)
+--      end, nil, nil, 'text')
 function DBase:EditorPopup(title, sCode, confirmText, confirmFunc, cancelText, cancelFunc, mode)
     title = title or 'No text'
     sCode = sCode or ''
@@ -524,8 +500,7 @@ function DBase:EditorPopup(title, sCode, confirmText, confirmFunc, cancelText, c
     DANLIB_POPUPS = Container
     Container:BackgroundCloseButtonShow(false)
     Container:CloseButtonShow(false)
-    Container:SetHeader(upper(title))
-    Container.buttonW = DBase:Scale(150)
+    Container:SetHeader(_upper(title))
     Container:SetPopupWide(650)
     Container:SetExtraHeight(300)
 
@@ -608,9 +583,9 @@ function DBase:EditorPopup(title, sCode, confirmText, confirmFunc, cancelText, c
     Container.ButtonContainer:SetTall(30)
 
     Container.ButtonContainer.ButtonCancel = DBase.CreateUIButton(Container.ButtonContainer, {
-        background = { nil },
+        background = false,
         dock_indent = { RIGHT, 6 },
-        wide = Container.buttonW,
+        autoWidth = 20,
         hover = { _ColorAlpha(cancelColor, 50), nil, 6 },
         text = { cancelText, defaultFont, nil, nil, cancelColor },
         click = function()
@@ -622,9 +597,9 @@ function DBase:EditorPopup(title, sCode, confirmText, confirmFunc, cancelText, c
     })
 
     Container.ButtonContainer.ButtonConfirm = DBase.CreateUIButton(Container.ButtonContainer, {
-        background = { nil },
+        background = false,
         dock_indent = { RIGHT, 6 },
-        wide = Container.buttonW,
+        autoWidth = 20,
         hover = { _ColorAlpha(confirmColor, 50), nil, 6 },
         text = { confirmText, defaultFont, nil, nil, confirmColor },
         click = function()

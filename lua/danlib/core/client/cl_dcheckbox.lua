@@ -1,13 +1,13 @@
 /***
  *   @addon         DanLib
  *   @component     UI Checkbox
- *   @version       2.0.5
+ *   @version       2.0.6
  *   @release_date  01/23/2025
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Advanced checkbox component for DanLib with dynamic state-based text,
@@ -27,11 +27,6 @@
  *
  *   @api           DBase.CreateCheckbox(parent) - Legacy API with manual configuration
  *                  DBase.CreateUICheckbox(parent, options) - Modern declarative API
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -41,15 +36,25 @@ local DUtils = DanLib.Utils
 local DMaterial = DanLib.Config.Materials
 local DCustomUtils = DanLib.CustomUtils.Create
 
-local math = math
 local _clamp = math.Clamp
 local _max = math.max
 local _type = type
+local _IsValid = IsValid
 local _IsColor = IsColor
-local _ColorAlpha = ColorAlpha
 local _TEXT_ALIGN_RIGHT = TEXT_ALIGN_RIGHT
 local _TEXT_ALIGN_LEFT = TEXT_ALIGN_LEFT
 local _drawSimpleText = draw.SimpleText
+local _borderColor = Color(37, 56, 79)
+
+--- Copies a color into a panel-owned scratch color while overriding its alpha.
+-- Reusing the scratch color avoids allocating a new Color during every Paint.
+local function _setColorAlpha(target, source, alpha)
+    target.r = source.r
+    target.g = source.g
+    target.b = source.b
+    target.a = alpha
+    return target
+end
 
 --- Normalizes the option to the table
 -- @param opt (any): Option for normalization
@@ -57,10 +62,6 @@ local _drawSimpleText = draw.SimpleText
 local function _normalizeOption(opt)
     return _type(opt) == 'table' and opt or { opt }
 end
-
--- ============================================
--- CHECKBOX COMPONENT (UNIVERSAL)
--- ============================================
 
 local CHECKBOX = DanLib.UiPanel()
 
@@ -86,6 +87,7 @@ function CHECKBOX:Init()
     
     -- Caching of the material
     self.checkMaterial = DMaterial['Ok']
+    self._paintColor = Color(0, 0, 0, 0)
     
     -- Cached positions
     self.cachedCheckboxX = 0
@@ -282,7 +284,7 @@ end
 -- @param iteration (number): Number of shadow iterations (default: 5)
 -- @return (Panel): self for the call chain
 function CHECKBOX:DisableShadows(distance, noClip, iteration)
-    self:ApplyShadow(distance or 10, noClip or false, iteration or 3)
+    -- self:ApplyShadow(distance or 10, noClip or false, iteration or 3)
     return self
 end
 
@@ -299,7 +301,8 @@ function CHECKBOX:Paint(w, h)
     local hoverPercent = self.hoverPercent / 100
 
     -- Dimming if disabled
-    local disabledAlpha = (self.GetDisabled and self:GetDisabled()) and 0.4 or 1.0
+    local isDisabled = self.GetDisabled and self:GetDisabled()
+    local disabledAlpha = isDisabled and 0.4 or 1.0
     local disabledAlpha255 = disabledAlpha * 255
 
     -- We use cached positions
@@ -310,25 +313,41 @@ function CHECKBOX:Paint(w, h)
     
     -- Flower preparation
     local baseAlpha = self.alpha * disabledAlpha
-    local bgColor = DBase:Theme('secondary', baseAlpha)
     local btnColor = DBase:Theme('button')
-    local borderColor = _ColorAlpha(Color(37, 56, 79), disabledAlpha255)
     
     -- We draw the background and basic frames
-    DUtils:DrawRoundedBox(checkboxX, checkboxY, self.checkboxSize, self.checkboxSize, bgColor)
+    if (btnColor.a < 255 and baseAlpha > 0) then
+        local bgColor = _setColorAlpha(self._paintColor, DBase:Theme('secondary'), baseAlpha)
+        DUtils:DrawRoundedBox(checkboxX, checkboxY, self.checkboxSize, self.checkboxSize, bgColor)
+    end
     DUtils:DrawRoundedBox(checkboxX, checkboxY, self.checkboxSize, self.checkboxSize, btnColor)
-    surface.DrawOutlinedRoundedRect(checkboxX, checkboxY, self.checkboxSize, self.checkboxSize, 6, 1, borderColor)
+
+    -- Combine the base frame, checked state, and hover highlight into one outline.
+    local selectedOutlineAlpha = self.value and hoverPercent * 100 * disabledAlpha or 0
+    local hoverOutlineAlpha = not isDisabled and self.alpha or 0
+    local decorAlpha = selectedOutlineAlpha + hoverOutlineAlpha * (255 - selectedOutlineAlpha) / 255
+    local borderColor = _borderColor
+    local borderAlpha = disabledAlpha255
+
+    if (decorAlpha > 0 or borderAlpha ~= 255) then
+        local decorColor = DBase:Theme('decor')
+        local visibleBorderAlpha = borderAlpha * (255 - decorAlpha) / 255
+        local compositeAlpha = decorAlpha + visibleBorderAlpha
+        borderColor = self._paintColor
+        borderColor.r = (decorColor.r * decorAlpha + _borderColor.r * visibleBorderAlpha) / compositeAlpha
+        borderColor.g = (decorColor.g * decorAlpha + _borderColor.g * visibleBorderAlpha) / compositeAlpha
+        borderColor.b = (decorColor.b * decorAlpha + _borderColor.b * visibleBorderAlpha) / compositeAlpha
+        borderColor.a = compositeAlpha
+    end
+
+    self:DrawOutlinedRoundedRect(checkboxX, checkboxY, self.checkboxSize, self.checkboxSize, 6, 1, borderColor)
     
     -- Color frame and icon when turned on
     if self.value then
-        local decorAlpha = hoverPercent * 100 * disabledAlpha
-        local decorColor = DBase:Theme('decor', decorAlpha)
-        surface.DrawOutlinedRoundedRect(checkboxX, checkboxY, self.checkboxSize, self.checkboxSize, 6, 1, decorColor)
-        
         local IconSize = DBase:Scale(24)
         local iconX = checkboxX + (self.checkboxSize - IconSize) / 2
         local iconY = checkboxY + (self.checkboxSize - IconSize) / 2
-        local iconColor = DBase:Theme('mat', 200 * disabledAlpha)
+        local iconColor = _setColorAlpha(self._paintColor, DBase:Theme('mat'), 200 * disabledAlpha)
         DUtils:DrawIcon(iconX, iconY, IconSize, IconSize, self.checkMaterial, iconColor)
     end
     
@@ -336,7 +355,7 @@ function CHECKBOX:Paint(w, h)
     local currentText = self:GetLabel()
     if (currentText ~= '') then
         local labelColor = self.value and self.labelColorEnabled or self.labelColorDisabled
-        labelColor = _ColorAlpha(labelColor, disabledAlpha255)
+        labelColor = _setColorAlpha(self._paintColor, labelColor, disabledAlpha255)
         _drawSimpleText(currentText, self.labelFont, textX, h / 2, labelColor, textAlign, TEXT_ALIGN_CENTER)
     end
 end
@@ -347,18 +366,9 @@ CHECKBOX:Register('DanLib.UI.Checkbox')
 -- ============================================
 -- OLD API (TO BE DELETED IN THE FUTURE)
 -- ============================================
-
---- Creates a simple checkbox without options (old API)
--- Fully compatible with the old code. Use the methods to configure it.
--- @param parent (Panel): Parent Panel
--- @return (Panel): A copy of the checkbox
--- @example
---   local cb = DBase.CreateCheckbox(panel)
---   cb:SetPos(10, 10)
---   cb:SetLabel('Old Style')
---   cb:SetValue(true)
 function DBase.CreateCheckbox(parent)
-    return DCustomUtils(parent or nil, 'DanLib.UI.Checkbox')
+    parent = _IsValid(parent) and parent or nil
+    return DCustomUtils(parent, 'DanLib.UI.Checkbox')
 end
 
 
@@ -422,9 +432,10 @@ end
 --       tooltip = { 'This is important!', nil, nil, TOP }
 --   })
 function DBase.CreateUICheckbox(parent, options)
-    options = options or {}
+    parent = _IsValid(parent) and parent or nil
+    options = options or { }
     
-    local checkbox = DCustomUtils(parent or nil, 'DanLib.UI.Checkbox')
+    local checkbox = DCustomUtils(parent, 'DanLib.UI.Checkbox')
     
     local function hasKey(key)
         return options[key] ~= nil
@@ -500,19 +511,34 @@ function DBase.CreateUICheckbox(parent, options)
     
     if hasKey('dock_indent') then
         local dockIndent = _normalizeOption(options.dock_indent)
-        checkbox:Dock(dockIndent[1])
-        checkbox:DockMargin(dockIndent[2] or 0, dockIndent[3] or 0, dockIndent[4] or 0, dockIndent[5] or 0)
+        checkbox:PinMargin(dockIndent[1] or nil, dockIndent[2] or 0, dockIndent[3] or 0, dockIndent[4] or 0, dockIndent[5] or 0)
     end
     
     -- POSITION & SIZE
-    if hasKey('pos') then checkbox:SetPos(unpack(options.pos)) end
-    if hasKey('size') then checkbox:SetSize(unpack(options.size)) end
-    if hasKey('wide') then checkbox:SetWide(options.wide) end
-    if hasKey('tall') then checkbox:SetTall(options.tall) end
+    if hasKey('pos') then
+        checkbox:SetPos(unpack(options.pos))
+    end
+
+    if hasKey('size') then
+        checkbox:SetSize(unpack(options.size))
+    end
+
+    if hasKey('wide') then
+        checkbox:SetWide(options.wide)
+    end
+
+    if hasKey('tall') then
+        checkbox:SetTall(options.tall)
+    end
     
     -- EVENTS
-    if hasKey('click') then checkbox:ApplyEvent('DoClick', options.click) end
-    if hasKey('change') then checkbox.OnChange = options.change end
+    if hasKey('click') then
+        checkbox:ApplyEvent('DoClick', options.click)
+    end
+
+    if hasKey('change') then
+        checkbox.OnChange = options.change
+    end
     
     -- TOOLTIP
     if hasKey('tooltip') then
@@ -540,98 +566,3 @@ function DBase.CreateUICheckbox(parent, options)
     
     return checkbox
 end
-
-local function checkboxExample()
-    if IsValid(DanLib.CheckboxExample) then
-        DanLib.CheckboxExample:Remove()
-    end
-
-    local frame = DBase.CreateUIFrame()
-    frame:SetSize(300, 300)
-    frame:SetTitle('Checkbox Example')
-    frame:Center()
-    frame:MakePopup()
-    DanLib.CheckboxExample = frame
-
-    local checkbox = DBase.CreateUICheckbox(frame, {
-        pos = { 130, 40 },
-        value = false,
-    })
-
-    local checkbox1 = DBase.CreateUICheckbox(frame, {
-        pos = { 10, 40 },
-        text = { 'Debug Mode', 'danlib_font_16', color_white, LEFT },
-        value = true,
-    })
-
-    local checkbox2 = DBase.CreateUICheckbox(frame, {
-        pos = { 10, 80 },
-        text = { 'Exact Match', 'danlib_font_16', Color(100, 255, 100), RIGHT, Color(150, 150, 150) },
-        value = false,
-        tooltip = { 'This is an important setting', nil, nil, TOP },
-    })
-
-    local checkbox3 = DBase.CreateUICheckbox(frame, {
-        text = { 'Large Checkbox' },
-        pos = { 10, 120 },
-        checkboxSize = DBase:Scale(50),
-        gap = DBase:Scale(12),
-        value = false
-    })
-
-    local checkbox4 = DBase.CreateUICheckbox(frame, {
-        text = { 'Important Option', 'danlib_font_18', Color(255, 200, 0) },
-        pos = { 10, 170 },
-        value = true,
-        tooltip = { 'This is an important setting', nil, nil, TOP },
-        sound = { 'buttons/button15.wav', 'buttons/button14.wav' }
-    })
-
-    local checkbox5 = DBase.CreateUICheckbox(frame, {
-        text = { 'Auto-Refresh', 'danlib_font_16', nil, RIGHT, { Color(255, 200, 0), Color(100, 100, 100) } },
-        dock_indent = { TOP, 10, 180, 0, 10 },
-        value = false,
-        tooltip = { 'Toggle auto-refresh', nil, nil, TOP },
-        change = function(self, val)
-            DBase:Print('Auto-refresh:', val)
-        end
-    })
-
-    local checkbox6 = DBase.CreateUICheckbox(frame, {
-        text = { 'ON/OFF Indicator', 'danlib_font_18', nil, RIGHT, { Color(0, 255, 0), Color(255, 0, 0) } },
-        pos = { 10, 250 },
-        value = false,
-        change = function(self, val)
-            DBase:Print('State:', val and 'ON' or 'OFF')
-        end
-    })
-
-    local checkbox7 = DBase.CreateUICheckbox(frame, {
-        text = { { 'Online', 'Offline' }, 'danlib_font_20', nil, RIGHT, { Color(100, 255, 100), Color(255, 100, 100) } },
-        pos = { 170, 40 },
-        value = true,
-        tooltip = { 'Server status indicator', nil, nil, TOP },
-        change = function(self, val)
-            DBase:Print('Server is', val and 'ONLINE' or 'OFFLINE')
-        end
-    })
-
-    -- The controller
-    local controller = DBase.CreateUICheckbox(frame, {
-        text = { 'Enable Checkbox Below', nil, nil, LEFT },
-        pos = { 120, 100 },
-        value = false
-    })
-
-    local controlled = DBase.CreateUICheckbox(frame, {
-        text = { { 'Active', 'Inactive' }, 'danlib_font_14', nil, LEFT },
-        pos = { 220, 140 },
-        value = false,
-        disabled = true
-    })
-    controller.OnChange = function(self, val)
-        controlled:SetEnabled(val)
-    end
-end
-
--- checkboxExample()

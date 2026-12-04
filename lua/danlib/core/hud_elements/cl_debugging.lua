@@ -2,20 +2,17 @@
  *   @addon         DanLib
  *   @component     Debugging
  *   @license       MIT License
- *   @version       1.0.1
+ *   @version       1.0.2
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
@@ -35,13 +32,13 @@ function DEBUG:AccessСheck(player)
     return true -- Return true if the item should be visible to the player
 end
 
-local ui = DanLib.UI
-if ui:valid(DANLIB_MAINHUD) then
+local DUI = DanLib.UI
+if DUI:Valid(DANLIB_MAINHUD) then
     DANLIB_MAINHUD:Remove()
 end
 
 local debug_panel
-if ui:valid(debug_panel) then
+if (debug_panel and debug_panel:IsValid()) then
     debug_panel:Remove()
 end
 
@@ -54,11 +51,11 @@ function DEBUG:Create(parent)
     local pos_y = parent:GetTall() - height - 15 -- Set vertically with 15 pixels indentation
 
     if DanLib.CONFIG.BASE.Debugg then
-        if ui:valid(debug_panel) then
+        if DUI:Valid(debug_panel) then
             return
         end
 
-        if ui:valid(debug_panel) then
+        if DUI:Valid(debug_panel) then
             debug_panel:Remove()
         end
 
@@ -77,7 +74,7 @@ function DEBUG:Create(parent)
         debug_panel:ApplyEvent(nil, function(sl, w, h)
             DUtils:DrawRoundedMask(8, 0, 0, w, h, function()
                 DUtils:DrawRoundedBox(0, 0, w, h, DBase:Theme('primary_notifi'))
-                -- DUtils:DrawOutlinedRoundedRect(8, 0, 0, w, h, 4, DBase:Theme('frame'))
+                -- sl:DrawOutlinedRoundedRect(8, 0, 0, w, h, 4, DBase:Theme('frame'))
                 DUtils:DrawTextureGradient(0, 0, w, h, 0, 0, 4, 1, nil, 'vgui/alpha-back')
 
                 local squareSize = 64
@@ -89,7 +86,7 @@ function DEBUG:Create(parent)
             end)
         end)
     else 
-        if (not ui:valid(debug_panel) or not ispanel(debug_panel)) then
+        if (not DUI:Valid(debug_panel) or not ispanel(debug_panel)) then
             debug_panel = nil
             return
         end

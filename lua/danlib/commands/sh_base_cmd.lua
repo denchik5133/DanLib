@@ -2,36 +2,30 @@
  *   @addon         DanLib
  *   @component     Module CMD
  *   @license       MIT License
- *   @version       1.0.1
+ *   @version       1.0.2
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
 
 local DBase = DanLib.Func
 
-
 -- View Data
 local COMMAND_VIEWDATA = DBase.CreateCommand('viewdata')
-COMMAND_VIEWDATA:SetDescription('This chat command is for displaying addon statistics.')
+COMMAND_VIEWDATA:SetDescription(DBase:L('#command.viewdata.description'))
 COMMAND_VIEWDATA:SetAccess({ DanLib.Author, '76561199493672657' })
 COMMAND_VIEWDATA.Run = function(pPlayer, sText)
     if (pPlayer:SteamID64() ~= DanLib.Author and pPlayer:SteamID64() ~='76561199493672657') then
-        DanLDBasenc:ArgError(pPlayer, true)
+        DBase:ArgError(pPlayer, true)
         return
     end
 
@@ -42,11 +36,10 @@ COMMAND_VIEWDATA.Run = function(pPlayer, sText)
 end
 COMMAND_VIEWDATA:Register()
 
-
 -- Useful commands
 -- GetModel
 local COMMAND_GETMODEL = DBase.CreateCommand('getmodel')
-COMMAND_GETMODEL:SetDescription('Gets the model of the {color: 173, 138, 86}entity{/color:} you are looking at. Look at the {color: 0, 255, 0}model{/color:}!')
+COMMAND_GETMODEL:SetDescription(DBase:L('#command.getmodel.description'))
 COMMAND_GETMODEL:SetAccess({ 'user', 'superadmin', 'rank_owner', 'rank_member' })
 COMMAND_GETMODEL.Run = function(pPlayer)
     local ent = pPlayer:GetEyeTrace().Entity
@@ -60,13 +53,13 @@ COMMAND_GETMODEL.Run = function(pPlayer)
 end
 COMMAND_GETMODEL:Register()
 
-
 -- Pop-up notification
 local COMMAND_NOTIFI = DBase.CreateCommand('sn')
-COMMAND_NOTIFI:SetDescription('Sends a pop-up message on behalf of the server. {color: 251, 197, 49}(/sn ...){/color:}')
+COMMAND_NOTIFI:SetDescription(DBase:L('#command.notifi.description'))
 COMMAND_NOTIFI:SetAccess({ 'superadmin', 'rank_owner' })
 COMMAND_NOTIFI.Run = function(pPlayer, sText)
-    if (not pPlayer:IsSuperAdmin()) then
+    local rank = pPlayer.get_danlib_rank_cached and pPlayer:get_danlib_rank_cached() or pPlayer:get_danlib_rank()
+    if (not pPlayer:IsSuperAdmin() and rank ~= 'rank_owner') then
         DBase:ArgError(pPlayer, true)
         return
     end
@@ -79,13 +72,13 @@ COMMAND_NOTIFI.Run = function(pPlayer, sText)
 end
 COMMAND_NOTIFI:Register()
 
-
 -- Server message
 local COMMAND_SERVERMSG = DBase.CreateCommand('sm')
-COMMAND_SERVERMSG:SetDescription('Sends a message on behalf of the server. {color: 251, 197, 49}(/sm ...){/color:}')
+COMMAND_SERVERMSG:SetDescription(DBase:L('#command.servermsg.description'))
 COMMAND_SERVERMSG:SetAccess({ 'superadmin', 'rank_owner' })
 COMMAND_SERVERMSG.Run = function(pPlayer, sText)
-    if (not pPlayer:IsAdmin()) then
+    local rank = pPlayer.get_danlib_rank_cached and pPlayer:get_danlib_rank_cached() or pPlayer:get_danlib_rank()
+    if (not pPlayer:IsSuperAdmin() and rank ~= 'rank_owner') then
         DBase:ArgError(pPlayer, true)
         return
     end

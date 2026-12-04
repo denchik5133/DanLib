@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *
  *   @description   Client-side per-player settings system for DanLib modules.
@@ -32,11 +32,6 @@
  *   @hooks
  *                  DanLib.ClientConfigChanged(moduleID, variable, value) — on every value write.
  *                  DanLib.ClientConfigSaved() — after a disk save.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -868,12 +863,16 @@ end
 --  Module file loading
 local configPath = 'danlib/user_modules'
 
---- Includes every *.lua file found in danlib/user_modules and registers each for client download.
+--- Registers user-module files for client download and includes them on the client only.
 -- Called at startup and again on InitPostEntity to pick up any new module files.
 local function LoadModules()
     for _, f in _ipairs(DFileUtil:Find(configPath .. '/*.lua', 'LUA')) do
-        AddCSLuaFile(configPath .. '/' .. f)
-        include(configPath .. '/' .. f)
+        local modulePath = configPath .. '/' .. f
+        if SERVER then
+            AddCSLuaFile(modulePath)
+        elseif CLIENT then
+            include(modulePath)
+        end
     end
 end
 

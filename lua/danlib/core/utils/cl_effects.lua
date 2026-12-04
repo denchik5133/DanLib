@@ -1,81 +1,165 @@
 /***
  *   @addon         DanLib
- *   @component     Effects
+ *   @component     UI Effects
  *   @license       MIT License
- *   @version       2.0.2
+ *   @version       2.2.0
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   This file is designed to enrich the user interface with engaging visual effects,
  *                  providing a more immersive experience for players.
  *
  *   @functions
- *                  - CreateSnowPanel: Generates a panel that simulates falling snow particles, enhancing the visual experience.
- *                  - GenerateParticle: Creates a single snow particle with customizable attributes such as size, color, and gravity.
- *                  - UpdateParticles: Updates the positions and states of all active snow particles based on user interactions and time.
- *                  - DrawParticles: Renders the snow particles on the screen, applying visual effects such as fading and movement.
- *                  - HandleCursorControl: Manages the interaction between the cursor and snow particles, allowing for dynamic movement based on user input.
+ *                  - CreateUISnowPanel: Generates a configurable falling-snow panel.
+ *                  - CreateUILinePanel: Generates a configurable panel with particles connected by lines.
+ *                  - CreateUIFirefliesPanel: Generates a configurable panel with softly glowing fireflies.
+ *                  - CreateSnowPanel / CreateLinePanel: Backward-compatible factory aliases.
  *
  *   @example
  *                  -- To create a snow effect on a panel
- *                  local snowPanel = DanLib.Func.CreateSnowPanel(parentPanel)
+ *                  local snowPanel = DanLib.Func.CreateUISnowPanel(parentPanel, { speed = 2 })
  *                  -- To customize snow particle behavior
  *                  snowPanel.Speed = 2 -- Adjusts the speed of falling snow
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
 
 local DBase = DanLib.Func
-local DTable = DanLib.Table
 local DUtils = DanLib.Utils
 local DCustomUtils = DanLib.CustomUtils.Create
 
 local _random = math.random
+local _Rand = math.Rand
 local _sqrt = math.sqrt
+local _remove = table.remove
+local _type = type
+local _floor = math.floor
+local _min = math.min
+local _max = math.max
+local _sin = math.sin
+local _cos = math.cos
+local _unpack = unpack
 local _IsMouseDown = input.IsMouseDown
 local _RealFrameTime = RealFrameTime
 local _Color = Color
-local _ipairs = ipairs
+local _SetMaterial = surface.SetMaterial
+local _SetDrawColor = surface.SetDrawColor
+local _DrawTexturedRect = surface.DrawTexturedRect
 
 local circleMaterial = 'n7dRpXB' -- 16x16  https://www.flaticon.com/free-icon/snowflakes_3887247?term=snowflake&page=1&position=25&origin=search&related_id=3887247
+local whiteColor = _Color(255, 255, 255, 255)
+local fireflyGlowMaterial = Material('sprites/light_glow02_add')
 
--- DEFAULT: true
-local FPS_Suspension = true
+local DEFAULT_MAX_PARTICLES = 60
+local DEFAULT_MIN_PARTICLES = 10
+local MAX_PARTICLE_LIMIT = 120
+local DEFAULT_MAX_DISTANCE = 100
+local EMPTY_OPTIONS = { }
+
+local function _normalizeOptions(options)
+    return _type(options) == 'table' and options or EMPTY_OPTIONS
+end
+
+local function _getNumberOption(options, key, default)
+    local value = options[key]
+    return _type(value) == 'number' and value or default
+end
+
+local function _getParticleBounds(options, defaultMax, defaultMin, particleLimit)
+    defaultMax = defaultMax or DEFAULT_MAX_PARTICLES
+    defaultMin = defaultMin or DEFAULT_MIN_PARTICLES
+    particleLimit = particleLimit or MAX_PARTICLE_LIMIT
+
+    local maxParticles = _floor(_getNumberOption(options, 'maxParticles', defaultMax))
+    maxParticles = _min(_max(maxParticles, 0), particleLimit)
+
+    local minParticles = _floor(_getNumberOption(options, 'minParticles', _min(defaultMin, maxParticles)))
+    minParticles = _min(_max(minParticles, 0), maxParticles)
+
+    return minParticles, maxParticles
+end
+
+local function _applyLayoutOptions(panel, options)
+    local dock = options.dock
+    if (_type(dock) == 'table') then
+        if (dock[1]) then
+            panel:Pin(dock[1], dock[2] or 0)
+        end
+    elseif (dock ~= nil) then
+        panel:Pin(dock)
+    end
+
+    local dockIndent = options.dock_indent
+    if (_type(dockIndent) == 'table') then
+        panel:PinMargin(dockIndent[1] or FILL, dockIndent[2] or 0, dockIndent[3] or 0, dockIndent[4] or 0, dockIndent[5] or 0)
+    end
+
+    if (_type(options.pos) == 'table') then
+        panel:SetPos(_unpack(options.pos))
+    end
+
+    if (_type(options.size) == 'table') then
+        panel:SetSize(_unpack(options.size))
+    end
+
+    if (_type(options.wide) == 'number') then
+        panel:SetWide(options.wide)
+    end
+
+    if (_type(options.tall) == 'number') then
+        panel:SetTall(options.tall)
+    end
+end
 
 
+-- Creates a falling-snow panel.
+-- @param parent (Panel): Parent VGUI panel.
+-- @param options (table): speed, maxParticles, minParticles, maxDistance,
+--                         cursorInteraction, fpsAdaptive, and layout options.
+-- @return Panel: DanLib snow effect panel.
 -- Function for creating a snow panel
-function DBase.CreateSnowPanel(parent)
+function DBase.CreateUISnowPanel(parent, options)
+    options = _normalizeOptions(options)
     local panel = DCustomUtils(parent)
     panel:SetSize(parent:GetWide(), parent:GetTall())
+    local drawIcon = DUtils.DrawIcon
+    local drawLine = DUtils.DrawLine
 
-    panel.Speed = 1
-    local particles = {}
+    panel.Speed = _getNumberOption(options, 'speed', 1)
+    local cursorInteraction = options.cursorInteraction ~= false
+    local fpsAdaptive = options.fpsAdaptive ~= false
+    local minParticles, maxParticles = _getParticleBounds(options)
+    local particles = { }
     local particleConfig = {
         startSpeed = 0.05,
-        size = { min = 3, max = 8 },
-        gravity = { min = 12, max = 30 },
-        acceleration = { min = -0.3, max = 0.3 },
-        maxDistance = 100,
+        size = {
+            min = 3,
+            max = 8
+        },
+        gravity = {
+            min = 12,
+            max = 30
+        },
+        acceleration = {
+            min = -0.3,
+            max = 0.3
+        },
         inDecay = 0.01,
-        inertiaDecay = 1,
-        amount = { min = 10, max = 60 }
+        inertiaDecay = 1
     }
+    local maxDistance = _max(_getNumberOption(options, 'maxDistance', DEFAULT_MAX_DISTANCE), 1)
+    local maxDistanceSquared = maxDistance * maxDistance
+    local cursorDistanceScale = 1 / (maxDistance * 10)
+    local lineColor = _Color(255, 255, 255, 0)
 
-    -- Single particle generation with possibility to override values
-    local function generateParticle(override)
+    local function generateParticle()
         local randCol = _random(0, 45)
-        local particle = {
-            cursor_control = true,
+        return {
             gravity = _random(particleConfig.gravity.min, particleConfig.gravity.max),
             acceleration = _random(particleConfig.acceleration.min, particleConfig.acceleration.max),
             size = _random(particleConfig.size.min, particleConfig.size.max),
@@ -83,45 +167,49 @@ function DBase.CreateSnowPanel(parent)
             x = _random(panel:GetWide()),
             y = _random(panel:GetTall()),
             xT = 0,
-            yT = 0,
-            lifetime = nil,
-            life = nil
+            yT = 0
         }
-
-        if (override and type(override) == 'table') then
-            for key, value in pairs(override) do
-                particle[key] = value
-            end
-        end
-
-        return particle
     end
 
     -- Particle initialisation
-    for i = 1, particleConfig.amount.max do
-        DTable:Add(particles, generateParticle())
+    for i = 1, maxParticles do
+        particles[i] = generateParticle()
     end
 
     panel:ApplyEvent(nil, function(self, w, h)
         local suspension = _RealFrameTime() * 100
+        local particleCount = #particles
 
         -- Remove or add particles depending on FPS
-        if FPS_Suspension then
-            if (suspension > 1.6 and #particles > particleConfig.amount.min) then
-                DTable:Remove(particles)
-            elseif (suspension < 0.6 and #particles <= particleConfig.amount.max) then
-                DTable:Add(particles, generateParticle())
+        if fpsAdaptive then
+            if (suspension > 1.6 and particleCount > minParticles) then
+                _remove(particles)
+                particleCount = particleCount - 1
+            elseif (suspension < 0.6 and particleCount < maxParticles) then
+                particleCount = particleCount + 1
+                particles[particleCount] = generateParticle()
+            end
+        end
+
+        local movementScale = self.Speed * suspension
+        local cursorX, cursorY
+        local cursorModifier
+        if cursorInteraction then
+            cursorX, cursorY = self:CursorPos()
+            cursorModifier = particleConfig.inertiaDecay * suspension
+            if _IsMouseDown(MOUSE_LEFT) then
+                cursorModifier = -cursorModifier
             end
         end
 
         -- Update and draw particles
-        for i, particle in _ipairs(particles) do
-            -- DUtils:DrawMaterial(particle.x, particle.y, particle.size, particle.size, particle.color, circleMaterial)
-            DUtils:DrawIcon(particle.x, particle.y, particle.size, particle.size, circleMaterial, particle.color)
+        for i = 1, particleCount do
+            local particle = particles[i]
+            drawIcon(DUtils, particle.x, particle.y, particle.size, particle.size, circleMaterial, particle.color)
 
             -- Update particle positions
-            particle.x = particle.x + (particle.acceleration * (self.Speed * suspension) or 1)
-            particle.y = particle.y + (particleConfig.startSpeed * particle.gravity * (self.Speed * suspension) or 1)
+            particle.x = particle.x + particle.acceleration * movementScale
+            particle.y = particle.y + particleConfig.startSpeed * particle.gravity * movementScale
 
             -- Handling out of bounds
             if (particle.x < 0) then 
@@ -138,36 +226,21 @@ function DBase.CreateSnowPanel(parent)
                 particle.x = _random(10, w - 10) 
             end
 
-            -- Particle lifetime processing
-            if particle.lifetime then
-                if (not particle.life) then
-                    particle.life = particle.lifetime
-                else
-                    if (particle.life > 0) then
-                        particle.life = particle.life - 0.01
-                    else
-                        DTable:Remove(particles, i)
-                    end
-                end
-            end
-
             -- Controlling particles with the cursor
-            if particle.cursor_control then
-                local cursorX, cursorY = self:CursorPos()
-                local distance = _sqrt((cursorX - particle.x) ^ 2 + (cursorY - particle.y) ^ 2)
+            if cursorInteraction then
+                local cursorDX = particle.x - cursorX
+                local cursorDY = particle.y - cursorY
+                local distanceSquared = cursorDX * cursorDX + cursorDY * cursorDY
 
-                if (distance < particleConfig.maxDistance) then
-                    local modifier = particleConfig.inertiaDecay * suspension
-                    if _IsMouseDown(MOUSE_LEFT) then
-                        modifier = -modifier
-                    end
+                if (distanceSquared < maxDistanceSquared) then
+                    local distance = _sqrt(distanceSquared)
 
                     -- Renewing the inertia of particles
-                    particle.xT = particle.xT + (particle.x - cursorX) / (particleConfig.maxDistance * 10) * modifier
-                    particle.yT = particle.yT + (particle.y - cursorY) / (particleConfig.maxDistance * 10) * modifier
+                    particle.xT = particle.xT + cursorDX * cursorDistanceScale * cursorModifier
+                    particle.yT = particle.yT + cursorDY * cursorDistanceScale * cursorModifier
 
-                    local lineColor = _Color(255, 255, 255, 110 - distance)
-                    DUtils:DrawLine(cursorX, cursorY, particle.x + particle.size * 0.5, particle.y + particle.size * 0.5, lineColor)
+                    lineColor.a = 110 - distance
+                    drawLine(DUtils, cursorX, cursorY, particle.x + particle.size * 0.5, particle.y + particle.size * 0.5, lineColor)
                 end
 
                 -- Update particle positions depending on their inertia
@@ -181,77 +254,103 @@ function DBase.CreateSnowPanel(parent)
         end
     end)
 
+    _applyLayoutOptions(panel, options)
     return panel
 end
 
+DBase.CreateSnowPanel = DBase.CreateUISnowPanel
 
+
+-- Creates a connected-particle panel.
+-- @param parent (Panel): Parent VGUI panel.
+-- @param options (table): speed, maxParticles, minParticles, maxDistance,
+--                         cursorInteraction, fpsAdaptive, and layout options.
+-- @return Panel: DanLib connected-particle effect panel.
 -- Function for creating a panel with lines
-function DBase.CreateLinePanel(parent)
+function DBase.CreateUILinePanel(parent, options)
+    options = _normalizeOptions(options)
     local panel = DCustomUtils(parent)
     panel:SetSize(parent:GetWide(), parent:GetTall())
+    local drawRect = DUtils.DrawRect
+    local drawLine = DUtils.DrawLine
 
-    panel.Speed = 1
-    local particles = {}
+    panel.Speed = _getNumberOption(options, 'speed', 1)
+    local cursorInteraction = options.cursorInteraction ~= false
+    local fpsAdaptive = options.fpsAdaptive ~= false
+    local minParticles, maxParticles = _getParticleBounds(options)
+    local particles = { }
     local particleConfig = {
         startSpeed = 0.05,
-        size = { min = 3, max = 3 },
-        gravity = { min = -10, max = 10 },
-        acceleration = { min = -0.3, max = 0.3 },
-        maxDistance = 100,
+        gravity = {
+            min = -10,
+            max = 10
+        },
+        acceleration = {
+            min = -0.3,
+            max = 0.3
+        },
         inDecay = 0.04,
-        inertiaDecay = 3,
-        amount = { min = 10, max = 60 }
+        inertiaDecay = 3
     }
+    local maxDistance = _max(_getNumberOption(options, 'maxDistance', DEFAULT_MAX_DISTANCE), 1)
+    local maxDistanceSquared = maxDistance * maxDistance
+    local cursorDistanceScale = 1 / (maxDistance * 10)
+    local lineColor = _Color(255, 255, 255, 0)
 
-    -- Single particle generation with possibility to override values
-    local function generateParticle(override)
-        local particle = {
-            cursor_control = true,
+    local function generateParticle(x, y)
+        return {
             gravity = _random(particleConfig.gravity.min, particleConfig.gravity.max),
             acceleration = _random(particleConfig.acceleration.min, particleConfig.acceleration.max),
-            size = _random(particleConfig.size.min, particleConfig.size.max),
-            color = Color(255, 255, 255, 255),
-            x = _random(panel:GetWide()),
-            y = _random(panel:GetTall()),
+            size = 3,
+            color = whiteColor,
+            x = x or _random(panel:GetWide()),
+            y = y or _random(panel:GetTall()),
             xT = 0,
             yT = 0
         }
-
-        if override and type(override) == 'table' then
-            for key, value in pairs(override) do
-                particle[key] = value
-            end
-        end
-
-        return particle
     end
 
     -- Particle initialisation
-    for i = 1, particleConfig.amount.max do
-        DTable:Add(particles, generateParticle())
+    for i = 1, maxParticles do
+        particles[i] = generateParticle()
     end
 
     panel:ApplyEvent(nil, function(self, w, h)
         local suspension = _RealFrameTime() * 100
+        local particleCount = #particles
 
         -- Remove or add particles depending on FPS
-        if FPS_Suspension then
-            if (suspension > 1.4 and #particles > particleConfig.amount.min) then
-                DTable:Remove(particles)
-            elseif (suspension < 0.7 and #particles <= particleConfig.amount.max) then
+        if fpsAdaptive then
+            if (suspension > 1.4 and particleCount > minParticles) then
+                _remove(particles)
+                particleCount = particleCount - 1
+            elseif (suspension < 0.7 and particleCount < maxParticles) then
                 local x = _random(self:GetWide())
-                local y = { 3, self:GetTall() - 3 }
-                DTable:Add(particles, generateParticle({ x = x, y = y[_random(1, 2)] }))
+                local y = _random(1, 2) == 1 and 3 or self:GetTall() - 3
+                particleCount = particleCount + 1
+                particles[particleCount] = generateParticle(x, y)
+            end
+        end
+
+        local movementScale = self.Speed * suspension
+        local cursorX, cursorY
+        local cursorModifier
+        if cursorInteraction then
+            cursorX, cursorY = self:CursorPos()
+            cursorModifier = particleConfig.inertiaDecay * suspension
+            if _IsMouseDown(MOUSE_LEFT) then
+                cursorModifier = -cursorModifier
             end
         end
 
         -- Update and draw particles
-        for id, particle in _ipairs(particles) do
-            DUtils:DrawRect(particle.x, particle.y, particle.size, particle.size, particle.color)
+        for id = 1, particleCount do
+            local particle = particles[id]
+            drawRect(DUtils, particle.x, particle.y, particle.size, particle.size, particle.color)
 
             -- Update particle positions
-            particle.x = particle.x + (particle.acceleration * (self.Speed * suspension) or 1)
-            particle.y = particle.y + (particleConfig.startSpeed * particle.gravity * (self.Speed * suspension) or 1)
+            particle.x = particle.x + particle.acceleration * movementScale
+            particle.y = particle.y + particleConfig.startSpeed * particle.gravity * movementScale
 
             -- Handling out of bounds
             if (particle.x < 0) then
@@ -270,33 +369,35 @@ function DBase.CreateLinePanel(parent)
                 particle.x = _random(10, w - 10)
             end
 
-            -- Draw lines between particles
-            for k, otherParticle in _ipairs(particles) do
-                if (id ~= k) then
-                    local distance = _sqrt((otherParticle.x - particle.x) ^ 2 + (otherParticle.y - particle.y) ^ 2)
-                    if (distance < particleConfig.maxDistance) then
-                        local color = _Color(255, 255, 255, 110 - distance)
-                        DUtils:DrawLine(particle.x + particle.size * 0.5, particle.y + particle.size * 0.5, otherParticle.x + otherParticle.size * 0.5, otherParticle.y + otherParticle.size * 0.5, color)
-                    end
+            -- Draw each particle pair once; the adjusted alpha preserves the former double-draw strength.
+            for k = 1, id - 1 do
+                local otherParticle = particles[k]
+                local dx = otherParticle.x - particle.x
+                local dy = otherParticle.y - particle.y
+                local distanceSquared = dx * dx + dy * dy
+
+                if (distanceSquared < maxDistanceSquared) then
+                    local distance = _sqrt(distanceSquared)
+                    local alpha = 110 - distance
+                    lineColor.a = alpha * (2 - alpha / 255)
+                    drawLine(DUtils, particle.x + particle.size * 0.5, particle.y + particle.size * 0.5, otherParticle.x + otherParticle.size * 0.5, otherParticle.y + otherParticle.size * 0.5, lineColor)
                 end
             end
 
             -- Controlling particles with the cursor
-            if particle.cursor_control then
-                local cursorX, cursorY = self:CursorPos()
-                local cursorDistance = _sqrt((cursorX - particle.x) ^ 2 + (cursorY - particle.y) ^ 2)
+            if cursorInteraction then
+                local cursorDX = particle.x - cursorX
+                local cursorDY = particle.y - cursorY
+                local cursorDistanceSquared = cursorDX * cursorDX + cursorDY * cursorDY
 
-                if (cursorDistance < particleConfig.maxDistance) then
-                    local modifier = particleConfig.inertiaDecay * suspension
-                    if _IsMouseDown(MOUSE_LEFT) then
-                        modifier = -modifier
-                    end
+                if (cursorDistanceSquared < maxDistanceSquared) then
+                    local cursorDistance = _sqrt(cursorDistanceSquared)
 
-                    particle.xT = particle.xT + (particle.x - cursorX) / (particleConfig.maxDistance * 10) * modifier
-                    particle.yT = particle.yT + (particle.y - cursorY) / (particleConfig.maxDistance * 10) * modifier
+                    particle.xT = particle.xT + cursorDX * cursorDistanceScale * cursorModifier
+                    particle.yT = particle.yT + cursorDY * cursorDistanceScale * cursorModifier
 
-                    local lineColor = _Color(255, 255, 255, 110 - cursorDistance)
-                    DUtils:DrawLine(cursorX, cursorY, particle.x + particle.size * 0.5, particle.y + particle.size * 0.5, lineColor)
+                    lineColor.a = 110 - cursorDistance
+                    drawLine(DUtils, cursorX, cursorY, particle.x + particle.size * 0.5, particle.y + particle.size * 0.5, lineColor)
                 end
 
                 -- Update the positions of the particles depending on their inertia
@@ -318,5 +419,8 @@ function DBase.CreateLinePanel(parent)
         end
     end)
 
+    _applyLayoutOptions(panel, options)
     return panel
 end
+
+DBase.CreateLinePanel = DBase.CreateUILinePanel

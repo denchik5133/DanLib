@@ -2,13 +2,13 @@
  *   @addon         DanLib
  *   @component     Shadow
  *   @license       MIT License
- *   @version       1.0.2
+ *   @version       1.0.4
  *   @release_date  26/11/2025
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Shadow rendering system with per-instance blur caching
@@ -30,50 +30,64 @@
  *                      draw.RoundedBox(6, x, y, w, h, color)
  *                  DanLib.DrawShadow:End(1, 1, 1, 255, 0, 0, false, w, h, 'my_shadow')
  *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
+ *                  -- Automatically clip to a scroll viewport in the panel's ancestry:
+ *                  self:ApplyBeginShadow()
+ *                      draw.RoundedBox(6, x, y, w, h, color)
+ *                  self:ApplyEndShadow(1, 1, 1, 255, 0, 0, false)
  *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
+ *                  -- For cached panel shadows:
+ *                  if self:ApplyDrawCachedShadow('my_button') then return end
+ *                  self:ApplyBeginShadow('my_button')
+ *                      draw.RoundedBox(6, x, y, w, h, color)
+ *                  self:ApplyEndShadow(1, 1, 1, 255, 0, 0, false, w, h, 'my_button')
  */
 
 
 
-DanLib.UI = DanLib.UI or {}
+DanLib.UI = DanLib.UI or { }
 local DBase = DanLib.Func
 local DTable = DanLib.Table
 local DUtils = DanLib.Utils
 local DHook = DanLib.Hook
 
-local _drawRoundedBox = draw.RoundedBox
-local _drawRoundedBoxEx = draw.RoundedBoxEx
-local math, cam, render = math, cam, render
-local sin, cos, rad, ceil = math.sin, math.cos, math.rad, math.ceil
-local cam_start2D, cam_end2D = cam.Start2D, cam.End2D
+local _RoundedBox = draw.RoundedBox
+local _RoundedBoxEx = draw.RoundedBoxEx
+local _sin = math.sin
+local _cos = math.cos
+local _rad = math.rad
+local _ceil = math.ceil
+local _camstart2D = cam.Start2D
+local _camEnd2D = cam.End2D
 local _GetRenderTarget = GetRenderTarget
 local _CreateMaterial = CreateMaterial
-local push_render_target = render.PushRenderTarget
-local override_alpha_writeEnable = render.OverrideAlphaWriteEnable
-local clear = render.Clear
-local copy_render_target_to_texture = render.CopyRenderTargetToTexture
-local blur_render_target = render.BlurRenderTarget
-local pop_render_target = render.PopRenderTarget
-local set_material = render.SetMaterial
-local draw_screen_quad_ex = render.DrawScreenQuadEx
-local draw_screen_quad = render.DrawScreenQuad
-local render_ClearStencil = render.ClearStencil
-local render_SetStencilEnable = render.SetStencilEnable
-local render_SetStencilTestMask = render.SetStencilTestMask
-local render_SetStencilWriteMask = render.SetStencilWriteMask
-local render_SetStencilFailOperation = render.SetStencilFailOperation
-local render_SetStencilZFailOperation = render.SetStencilZFailOperation
-local render_SetStencilReferenceValue = render.SetStencilReferenceValue
-local render_SetStencilCompareFunction = render.SetStencilCompareFunction
-local render_SetStencilPassOperation = render.SetStencilPassOperation
+local _renderPushRenderTarget = render.PushRenderTarget
+local _renderOverrideAlphaWriteEnable = render.OverrideAlphaWriteEnable
+local _renderClear = render.Clear
+local _renderCopyRenderTargetToTexture = render.CopyRenderTargetToTexture
+local _renderBlurRenderTarget = render.BlurRenderTarget
+local _renderPopRenderTarget = render.PopRenderTarget
+local _renderSetMaterial = render.SetMaterial
+local _renderDrawScreenQuadEx = render.DrawScreenQuadEx
+local _renderDrawScreenQuad = render.DrawScreenQuad
+local _renderSetScissorRect = render.SetScissorRect
+local _renderClearStencil = render.ClearStencil
+local _renderSetStencilEnable = render.SetStencilEnable
+local _renderSetStencilTestMask = render.SetStencilTestMask
+local _renderSetStencilWriteMask = render.SetStencilWriteMask
+local _renderSetStencilFailOperation = render.SetStencilFailOperation
+local _renderSetStencilZFailOperation = render.SetStencilZFailOperation
+local _renderSetStencilReferenceValue = render.SetStencilReferenceValue
+local _renderSetStencilCompareFunction = render.SetStencilCompareFunction
+local _renderSetStencilPassOperation = render.SetStencilPassOperation
 local _CurTime = CurTime
 local _tableCount = table.Count
 local _tableInsert = table.insert
+local _unpack = unpack
 local _pairs = pairs
 local _ipairs = ipairs
+local _max = math.max
+local _min = math.min
+local _IsValid = IsValid
 
 do
     local SW = ScrW
@@ -84,18 +98,151 @@ do
         local RenderTarget, RenderTarget2
         
         -- Per-instance cache storage
-        local ShadowInstances = {}
+        local ShadowInstances = { }
         local NextPoolID = 1
         local CurrentInstance = nil
+        local CurrentClip = nil
         local MaxCacheSize = 100 -- Increased for many UI elements
         local LastCacheCleanup = 0
         local CleanupInterval = 300 -- Cleanup every 5 minutes
         
         -- Performance optimization for many shadows
         local BatchRenderMode = false
-        local BatchQueue = {}
+        local BatchQueue = { }
         local LastBatchRender = 0
         local BatchInterval = 0.016 -- Max 60 FPS for batch rendering
+
+        local function IsPanel(panel)
+            return _IsValid(panel) and panel.GetParent ~= nil and panel.LocalToScreen ~= nil and panel.GetSize ~= nil
+        end
+
+        -- Match the rounded-rectangle panel helper: a panel's ancestors define
+        -- its visible viewport, including nested scroll panels.
+        local function GetParentClip(panel)
+            if (not IsPanel(panel)) then
+                return nil
+            end
+
+            local clipLeft, clipTop, clipRight, clipBottom
+            local parent = panel:GetParent()
+
+            while _IsValid(parent) do
+                local x, y = parent:LocalToScreen(0, 0)
+                local width, height = parent:GetSize()
+
+                if clipLeft then
+                    clipLeft = _max(clipLeft, x)
+                    clipTop = _max(clipTop, y)
+                    clipRight = _min(clipRight, x + width)
+                    clipBottom = _min(clipBottom, y + height)
+                else
+                    clipLeft = x
+                    clipTop = y
+                    clipRight = x + width
+                    clipBottom = y + height
+                end
+
+                if (clipRight <= clipLeft or clipBottom <= clipTop) then
+                    return false
+                end
+
+                parent = parent:GetParent()
+            end
+
+            if clipLeft then
+                return { clipLeft, clipTop, clipRight, clipBottom }
+            end
+
+            return nil
+        end
+
+        local function IntersectClipRect(clip, left, top, right, bottom)
+            if (right <= left or bottom <= top) then
+                return false
+            end
+
+            if (not clip) then
+                return { left, top, right, bottom }
+            end
+
+            left = _max(left, clip[1])
+            top = _max(top, clip[2])
+            right = _min(right, clip[3])
+            bottom = _min(bottom, clip[4])
+
+            if (right <= left or bottom <= top) then
+                return false
+            end
+
+            return { left, top, right, bottom }
+        end
+
+        -- Prefer the actual scroll viewport over intermediate row wrappers.
+        -- DanLib scroll panels expose their content canvas as pnlCanvas; the
+        -- canvas is the direct ancestor of rows and its width excludes VBar.
+        local function GetAutomaticClip(panel)
+            if (not IsPanel(panel)) then
+                return nil
+            end
+
+            local clip
+            local foundScroll = false
+            local child = panel
+            local parent = panel:GetParent()
+
+            while _IsValid(parent) do
+                local canvas = parent.pnlCanvas
+                if (not _IsValid(canvas) and type(parent.GetCanvas) == 'function') then
+                    canvas = parent:GetCanvas()
+                end
+
+                if (_IsValid(canvas) and canvas == child) then
+                    foundScroll = true
+
+                    local canvasX = canvas:LocalToScreen(0, 0)
+                    local _, viewportY = parent:LocalToScreen(0, 0)
+                    local canvasWidth = canvas:GetWide()
+                    local viewportHeight = parent:GetTall()
+                    clip = IntersectClipRect(clip, canvasX, viewportY, canvasX + canvasWidth, viewportY + viewportHeight)
+                    if (clip == false) then
+                        return false
+                    end
+
+                    -- Include outer parent clips, but skip row wrappers
+                    -- between this panel and the scroll canvas.
+                    local outerClip = GetParentClip(parent)
+                    if (outerClip == false) then
+                        return false
+                    elseif outerClip then
+                        clip = IntersectClipRect(clip, outerClip[1], outerClip[2], outerClip[3], outerClip[4])
+                        if (clip == false) then
+                            return false
+                        end
+                    end
+                end
+
+                child = parent
+                parent = parent:GetParent()
+            end
+
+            if foundScroll then
+                return clip or false
+            end
+
+            return GetParentClip(panel)
+        end
+
+        local function FinishDrawing(instance)
+            _renderPopRenderTarget()
+            _camEnd2D()
+
+            if instance then
+                instance.isDrawing = false
+            end
+
+            CurrentInstance = nil
+            CurrentClip = nil
+        end
 
         local function load_render_targets()
             local w, h = SW(), SH()
@@ -103,7 +250,7 @@ do
             RenderTarget2 = _GetRenderTarget('ddi_shadows_shadow' .. w .. h, w, h)
             
             -- Clear instance cache on resolution change
-            ShadowInstances = {}
+            ShadowInstances = { }
             NextPoolID = 1
         end
 
@@ -175,13 +322,22 @@ do
             return ShadowInstances[instanceID]
         end
 
-        local SHADOWS = {}
+        local SHADOWS = { }
 
         --- Begin shadow drawing context
-        -- @param instanceID (string|nil): Unique ID for caching (optional)
+        -- @param instanceID (string|Panel|nil): Unique ID for caching, or the panel whose ancestors should clip the shadow (optional)
+        -- @param clipPanel (Panel|nil): Panel whose ancestors define the clip
+        -- @param clipLeft/clipTop/clipRight/clipBottom (number|nil): Explicit screen-space clip rectangle; takes precedence over panel bounds.
         -- @usage DanLib.DrawShadow:Begin()
         -- @usage DanLib.DrawShadow:Begin('my_button')
-        function SHADOWS:Begin(instanceID)
+        -- @usage self:ApplyBeginShadow()
+        -- @usage self:ApplyBeginShadow('my_button')
+        function SHADOWS:Begin(instanceID, clipPanel, clipLeft, clipTop, clipRight, clipBottom)
+            if IsPanel(instanceID) then
+                clipPanel = instanceID
+                instanceID = nil
+            end
+
             if instanceID then
                 local instance = GetShadowInstance(instanceID)
                 if instance.isDrawing then
@@ -193,12 +349,24 @@ do
             else
                 CurrentInstance = nil
             end
+
+            if (clipLeft ~= nil and clipTop ~= nil and clipRight ~= nil and clipBottom ~= nil) then
+                if (clipRight <= clipLeft or clipBottom <= clipTop) then
+                    CurrentClip = false
+                else
+                    CurrentClip = { clipLeft, clipTop, clipRight, clipBottom }
+                end
+            elseif IsPanel(clipPanel) then
+                CurrentClip = GetAutomaticClip(clipPanel)
+            else
+                CurrentClip = nil
+            end
             
-            push_render_target(RenderTarget)
-            override_alpha_writeEnable(true, true)
-            clear(0, 0, 0, 0)
-            override_alpha_writeEnable(false, false)
-            cam_start2D()
+            _renderPushRenderTarget(RenderTarget)
+            _renderOverrideAlphaWriteEnable(true, true)
+            _renderClear(0, 0, 0, 0)
+            _renderOverrideAlphaWriteEnable(false, false)
+            _camstart2D()
         end
 
         --- End shadow drawing and render
@@ -224,14 +392,14 @@ do
             end
         end
         
-        --- Flush all pending shadows in batch
+        -- Flush all pending shadows in batch
         function SHADOWS:FlushBatch()
             if (#BatchQueue > 0) then
                 -- Process all queued shadows
                 for _, shadowData in _ipairs(BatchQueue) do
-                    SHADOWS:End(unpack(shadowData))
+                    SHADOWS:End(_unpack(shadowData))
                 end
-                BatchQueue = {}
+                BatchQueue = { }
             end
             LastBatchRender = _CurTime()
         end
@@ -270,15 +438,17 @@ do
             
             local useCache = (instanceID ~= nil)
             local instance = useCache and ShadowInstances[instanceID] or nil
+            local clip = CurrentClip
+
+            -- The panel is completely outside its ancestor viewport.
+            if (clip == false) then
+                FinishDrawing(instance)
+                return
+            end
             
             -- Early exit for zero opacity
             if (opacity <= 0) then
-                pop_render_target()
-                cam_end2D()
-                if useCache then
-                    instance.isDrawing = false
-                end
-                CurrentInstance = nil
+                FinishDrawing(instance)
                 return
             end
             
@@ -293,23 +463,27 @@ do
             
             if needsBlur then
                 -- Clear RenderTarget2 before copying
-                push_render_target(RenderTarget2)
-                override_alpha_writeEnable(true, true)
-                clear(0, 0, 0, 0)
-                override_alpha_writeEnable(false, false)
-                pop_render_target()
+                _renderPushRenderTarget(RenderTarget2)
+                _renderOverrideAlphaWriteEnable(true, true)
+                _renderClear(0, 0, 0, 0)
+                _renderOverrideAlphaWriteEnable(false, false)
+                _renderPopRenderTarget()
                 
-                copy_render_target_to_texture(RenderTarget2)
+                _renderCopyRenderTargetToTexture(RenderTarget2)
 
                 if (blur > 0) then
-                    override_alpha_writeEnable(true, true)
-                    blur_render_target(RenderTarget2, spread, spread, blur)
-                    override_alpha_writeEnable(false, false)
+                    _renderOverrideAlphaWriteEnable(true, true)
+                    _renderBlurRenderTarget(RenderTarget2, spread, spread, blur)
+                    _renderOverrideAlphaWriteEnable(false, false)
                 end
                 
                 -- Cache the blurred result if using instanceID
                 if useCache then
-                    copy_render_target_to_texture(instance.rt)
+                    -- Copy from the blurred target, not from the original
+                    -- source target that is still active from Begin().
+                    _renderPushRenderTarget(RenderTarget2)
+                    _renderCopyRenderTargetToTexture(instance.rt)
+                    _renderPopRenderTarget()
                     instance.isCached = true
                     instance.cachedIntensity = intensity
                     instance.cachedSpread = spread
@@ -320,11 +494,16 @@ do
                 end
             end
 
-            pop_render_target()
+            _renderPopRenderTarget()
 
-            -- Draw shadow
-            set_material(ShadowMaterialGrayscale)
-            
+            -- Match the working shadow path: apply the viewport scissor after
+            -- returning from the render target and before setting the material.
+            if clip then
+                _renderSetScissorRect(clip[1], clip[2], clip[3], clip[4], true)
+            end
+
+            _renderSetMaterial(ShadowMaterialGrayscale)
+
             if (useCache and not needsBlur) then
                 -- Use cached blur
                 set_texture(ShadowMaterialGrayscale, '$basetexture', instance.rt)
@@ -334,29 +513,82 @@ do
             end
 
             -- Pre-calculate offset values
-            local xOffset = sin(rad(direction)) * distance
-            local yOffset = cos(rad(direction)) * distance
-            local intensityCount = ceil(intensity)
+            local xOffset = _sin(_rad(direction)) * distance
+            local yOffset = _cos(_rad(direction)) * distance
+            local intensityCount = _ceil(intensity)
 
             for i = 1, intensityCount do
-                draw_screen_quad_ex(xOffset, yOffset, SW(), SH())
+                _renderDrawScreenQuadEx(xOffset, yOffset, SW(), SH())
             end
 
             -- Draw original content
             if (not shadowOnly) then
-                set_material(ShadowMaterial)
+                -- Some render paths reset scissoring between materials.
+                -- Reapply the viewport before drawing the original shape.
+                if clip then
+                    _renderSetScissorRect(0, 0, 0, 0, false)
+                    _renderSetScissorRect(clip[1], clip[2], clip[3], clip[4], true)
+                end
+
+                _renderSetMaterial(ShadowMaterial)
                 set_texture(ShadowMaterial, '$basetexture', RenderTarget)
-                draw_screen_quad()
+                _renderDrawScreenQuad()
             end
 
-            cam_end2D()
+            if clip then
+                _renderSetScissorRect(0, 0, 0, 0, false)
+            end
+
+            _camEnd2D()
             
             if useCache then
                 instance.isDrawing = false
             end
             CurrentInstance = nil
+            CurrentClip = nil
         end
         
+        --- Draw a previously cached shadow without rebuilding its render target
+        -- @param instanceID (string): Unique identifier used when caching
+        -- @param clipPanel (Panel|nil): Panel whose ancestors define the clip
+        -- @return (boolean): Whether a cached shadow was available
+        function SHADOWS:DrawCached(instanceID, clipPanel)
+            if (not instanceID) then
+                return false
+            end
+
+            local instance = ShadowInstances[instanceID]
+            if (not instance or not instance.isCached or instance.isDrawing) then
+                return false
+            end
+
+            instance.lastUsed = _CurTime()
+
+            local clip
+            if IsPanel(clipPanel) then
+                clip = GetAutomaticClip(clipPanel)
+            end
+            if (clip == false) then
+                return true
+            end
+
+            _camstart2D()
+            if clip then
+                _renderSetScissorRect(clip[1], clip[2], clip[3], clip[4], true)
+            end
+
+            _renderSetMaterial(ShadowMaterialGrayscale)
+            set_texture(ShadowMaterialGrayscale, '$basetexture', instance.rt)
+            _renderDrawScreenQuad()
+
+            if clip then
+                _renderSetScissorRect(0, 0, 0, 0, false)
+            end
+
+            _camEnd2D()
+            return true
+        end
+
         --- Invalidate cache for specific instance
         -- @param instanceID (string): Instance ID to invalidate
         -- @usage DanLib.DrawShadow:InvalidateCache('my_button')
@@ -380,8 +612,8 @@ do
         --- Clear all shadow caches
         -- @usage DanLib.DrawShadow:ClearAllCaches()
         function SHADOWS:ClearAllCaches()
-            ShadowInstances = {}
-            BatchQueue = {}
+            ShadowInstances = { }
+            BatchQueue = { }
             NextPoolID = 1
         end
         
@@ -396,59 +628,80 @@ do
 
         DanLib.DrawShadow = SHADOWS
 
+        -- Panel wrappers carry the panel context without making every caller
+        -- pass the panel as an argument to DrawShadow:Begin/DrawCached. Resolve
+        -- DanLib.DrawShadow dynamically because Load() replaces it after a
+        -- screen-size change.
+        local PanelMeta = FindMetaTable('Panel')
+        if PanelMeta then
+            -- ApplyBeginShadow accepts an optional explicit screen-space
+            -- rectangle for scroll viewports whose bounds differ from row bounds.
+            function PanelMeta:ApplyBeginShadow(instanceID, clipLeft, clipTop, clipRight, clipBottom)
+                local shadow = DanLib.DrawShadow
+                if shadow then
+                    return shadow:Begin(instanceID, self, clipLeft, clipTop, clipRight, clipBottom)
+                end
+            end
+
+            function PanelMeta:ApplyEndShadow(...)
+                local shadow = DanLib.DrawShadow
+                if shadow then
+                    return shadow:End(...)
+                end
+            end
+
+            function PanelMeta:ApplyDrawCachedShadow(instanceID)
+                local shadow = DanLib.DrawShadow
+                if shadow then
+                    return shadow:DrawCached(instanceID, self)
+                end
+            end
+
+            -- Keep the shorter names from the previous API revision.
+            PanelMeta.BeginShadow = PanelMeta.ApplyBeginShadow
+            PanelMeta.EndShadow = PanelMeta.ApplyEndShadow
+            PanelMeta.DrawCachedShadow = PanelMeta.ApplyDrawCachedShadow
+        end
+
         -- Auto-flush batch at end of frame
         DHook:Add('PostDrawHUD', 'BShadows.FlushBatch', function()
-            if BatchRenderMode and #BatchQueue > 0 then
+            if (BatchRenderMode and #BatchQueue > 0) then
                 SHADOWS:FlushBatch()
             end
         end)
         
-        -- Clear shadow render target at the start of each frame (only if needed)
-		local lastClearTime = 0
-		DHook:Add('PreDrawHUD', 'BShadows.ClearRenderTargets', function()
-		    local curTime = _CurTime()
-		    if (curTime - lastClearTime > 0.016) then -- Clear max 60 times per second
-		        push_render_target(RenderTarget2)
-		        override_alpha_writeEnable(true, true)
-		        clear(0, 0, 0, 0)
-		        override_alpha_writeEnable(false, false)
-		        pop_render_target()
-		        lastClearTime = curTime
-		    end
-		end)
-
         -- Stencil helpers
         local function _startStencil()
-            render_ClearStencil()
-            render_SetStencilEnable(true)
-            render_SetStencilWriteMask(1)
-            render_SetStencilTestMask(1)
-            render_SetStencilFailOperation(STENCILOPERATION_REPLACE)
-            render_SetStencilPassOperation(STENCILOPERATION_ZERO)
-            render_SetStencilZFailOperation(STENCILOPERATION_ZERO)
-            render_SetStencilCompareFunction(STENCILCOMPARISONFUNCTION_NEVER)
-            render_SetStencilReferenceValue(1)
+            _renderClearStencil()
+            _renderSetStencilEnable(true)
+            _renderSetStencilWriteMask(1)
+            _renderSetStencilTestMask(1)
+            _renderSetStencilFailOperation(STENCILOPERATION_REPLACE)
+            _renderSetStencilPassOperation(STENCILOPERATION_ZERO)
+            _renderSetStencilZFailOperation(STENCILOPERATION_ZERO)
+            _renderSetStencilCompareFunction(STENCILCOMPARISONFUNCTION_NEVER)
+            _renderSetStencilReferenceValue(1)
         end
 
         local function _middleStencil()
-            render_SetStencilFailOperation(STENCILOPERATION_ZERO)
-            render_SetStencilPassOperation(STENCILOPERATION_REPLACE)
-            render_SetStencilZFailOperation(STENCILOPERATION_ZERO)
-            render_SetStencilCompareFunction(STENCILCOMPARISONFUNCTION_EQUAL)
-            render_SetStencilReferenceValue(1)
+            _renderSetStencilFailOperation(STENCILOPERATION_ZERO)
+            _renderSetStencilPassOperation(STENCILOPERATION_REPLACE)
+            _renderSetStencilZFailOperation(STENCILOPERATION_ZERO)
+            _renderSetStencilCompareFunction(STENCILCOMPARISONFUNCTION_EQUAL)
+            _renderSetStencilReferenceValue(1)
         end
 
         local function _endStencil()
-            render_SetStencilEnable(false)
-            render_ClearStencil()
+            _renderSetStencilEnable(false)
+            _renderClearStencil()
         end
 
-        --- Draw partially rounded rectangle
+        -- Draw partially rounded rectangle
         function DUtils:DrawPartialRoundedBox(cornerRadius, x, y, w, h, color, roundedBoxW, roundedBoxH, roundedBoxX, roundedBoxY)
             _startStencil()
             self:DrawRect(x, y, w, h, color_white)
             _middleStencil()
-            _drawRoundedBox(cornerRadius, roundedBoxX or x, roundedBoxY or y, roundedBoxW or w, roundedBoxH or h, color)
+            _RoundedBox(cornerRadius, roundedBoxX or x, roundedBoxY or y, roundedBoxW or w, roundedBoxH or h, color)
             _endStencil()
         end
 
@@ -457,7 +710,7 @@ do
             _startStencil()
             self:DrawRect(x, y, w, h, color_white)
             _middleStencil()
-            _drawRoundedBoxEx(cornerRadius, roundedBoxX or x, roundedBoxY or y, roundedBoxW or w, roundedBoxH or h, color, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight)
+            _RoundedBoxEx(cornerRadius, roundedBoxX or x, roundedBoxY or y, roundedBoxW or w, roundedBoxH or h, color, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight)
             _endStencil()
         end
     end

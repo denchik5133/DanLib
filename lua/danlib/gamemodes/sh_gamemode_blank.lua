@@ -8,14 +8,11 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *
  *   @description   This is a blank template for creating a new gamemode integration with DanLib.
  *                  Copy this file to 'danlib/gamemodes/' directory and customize it for your gamemode.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
@@ -26,10 +23,10 @@
 local gamemode = DanLib.Func.CreateGamemode('Blank')
 
 -- Set gamemode metadata
-gamemode:SetName('Blank')
-gamemode:SetAuthor('Your Name')
+gamemode:SetName(DanLib.Func:L('#gamemode.blank.name'))
+gamemode:SetAuthor(DanLib.Func:L('#gamemode.blank.author'))
 gamemode:SetVersion('1.0.0')
-gamemode:SetDescription('A blank template for gamemode integration')
+gamemode:SetDescription(DanLib.Func:L('#gamemode.blank.description'))
 gamemode:SetLicense('MIT')
 
 -- Optional: Set a function to be called when gamemode is loaded

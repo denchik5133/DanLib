@@ -2,20 +2,16 @@
  *   @addon         DanLib
  *   @component     Utils
  *   @license       MIT License
- *   @version       3.0.2
- *   @release_date  10/04/2023
+ *   @version       3.0.5
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
@@ -28,7 +24,7 @@ local DUtils = DanLib.Utils
 local DMaterial = DanLib.Config.Materials
 
 local math = math
-local _round = math.Round
+local _Round = math.Round
 local _max = math.max
 local _rad = math.rad
 local _min = math.min
@@ -40,63 +36,56 @@ end
 local _ceil = math.ceil
 local _floor = math.floor
 local _Clamp = math.Clamp
-local _EaseInOut = math.EaseInOut
 
 local surface = surface
-local set_material = surface.SetMaterial
-local draw_color = surface.SetDrawColor
-local draw_poly = surface.DrawPoly
-local draw_line = surface.DrawLine
-local draw_texture = surface.SetTexture
-local draw_text = surface.DrawText
-local draw_textured_rect = surface.DrawTexturedRect
-local draw_textured_rect_rotated = surface.DrawTexturedRectRotated
-local draw_textured_rect_uv = surface.DrawTexturedRectUV
-local draw_rect = surface.DrawRect
-local set_font = surface.SetFont
-local get_text_size = surface.GetTextSize
-local set_text_color = surface.SetTextColor
-local draw_outlined_rect = surface.DrawOutlinedRect
-local set_text_pos = surface.SetTextPos
-local draw_texture_id = surface.GetTextureID
-
-local draw = draw
-local draw_text = draw.DrawText
+local _GetAlphaMultiplier = surface.GetAlphaMultiplier
+local _SetAlphaMultiplier = surface.SetAlphaMultiplier
+local _SetMaterial = surface.SetMaterial
+local _SetDrawColor = surface.SetDrawColor
+local _SetTexture = surface.SetTexture
+local _SetFont = surface.SetFont
+local _surfaceDrawText = surface.DrawText
+local _DrawPoly = surface.DrawPoly
+local _DrawLine = surface.DrawLine
+local _DrawOutlinedRect = surface.DrawOutlinedRect
+local _DrawTexturedRect = surface.DrawTexturedRect
+local _DrawTexturedRectRotated = surface.DrawTexturedRectRotated
+local _DrawTexturedRectUV = surface.DrawTexturedRectUV
+local _DrawRect = surface.DrawRect
+local _GetTextSize = surface.GetTextSize
+local _GetTextureID = surface.GetTextureID
 local _RoundedBox = draw.RoundedBox
 local _RoundedBoxEx = draw.RoundedBoxEx
 local _SimpleText = draw.SimpleText
 local _NoTexture = draw.NoTexture
+local _DrawText = draw.DrawText
 
 local render = render
-local push_filter_mag = render.PushFilterMag
-local push_filter_min = render.PushFilterMin
-local pop_filter_mag = render.PopFilterMag
-local pop_filter_min = render.PopFilterMin
-local depth_range = render.DepthRange
-local rmaterial = render.SetMaterial
-local update_screen_effect_texture = render.UpdateScreenEffectTexture
-local set_stencil_write_mask = render.SetStencilWriteMask
-local set_stencil_test_mask = render.SetStencilTestMask
-local set_stencil_reference_value= render.SetStencilReferenceValue
-local set_stencil_pass_operation = render.SetStencilPassOperation
-local set_stencilZ_fail_operation = render.SetStencilZFailOperation
-local clear_stencil = render.ClearStencil
-local rclear = render.Clear
-local set_stencil_compare_function = render.SetStencilCompareFunction
-local set_stencil_fail_operation = render.SetStencilFailOperation
-local set_stencil_enable = render.SetStencilEnable
-local pushRenderTarget = render.PushRenderTarget
-local overrideAlphaWriteEnable = render.OverrideAlphaWriteEnable
-local overrideBlendFunc = render.OverrideBlendFunc
-local popRenderTarget = render.PopRenderTarget
-local drawScreenQuad = render.DrawScreenQuad
-local getRenderTargetEx = GetRenderTargetEx
+local _renderDepthRange = render.DepthRange
+local _renderSetMaterial = render.SetMaterial
+local _renderSetStencilWriteMask = render.SetStencilWriteMask
+local _renderSetStencilTestMask = render.SetStencilTestMask
+local _renderSetStencilReferenceValue = render.SetStencilReferenceValue
+local _renderSetStencilPassOperation = render.SetStencilPassOperation
+local _renderSetStencilZFailOperation = render.SetStencilZFailOperation
+local _renderSetStencilCompareFunction = render.SetStencilCompareFunction
+local _renderSetStencilFailOperation = render.SetStencilFailOperation
+local _renderSetStencilEnable = render.SetStencilEnable
+local _renderPushRenderTarget = render.PushRenderTarget
+local _renderClearStencil = render.ClearStencil
+local _renderClear = render.Clear
+local _renderUpdateScreenEffectTexture = render.UpdateScreenEffectTexture
+local _renderOverrideAlphaWriteEnable = render.OverrideAlphaWriteEnable
+local _renderOverrideBlendFunc = render.OverrideBlendFunc
+local _renderPopRenderTarget = render.PopRenderTarget
+local _renderDrawScreenQuad = render.DrawScreenQuad
+local _GetRenderTargetEx = GetRenderTargetEx
 
 local string = string
 local _format = string.format
 local _match = string.match
 local _gmatch = string.gmatch
-local _rep = string.rep
+local _find = string.find
 
 local bit = bit
 local _bitBor = bit.bor
@@ -110,22 +99,114 @@ local _ScrH = ScrH
 local _Color = Color
 local _unpack = unpack
 local _SysTime = SysTime
-local _pairs = pairs
 local _ipairs = ipairs
 local _error = error
-local _CurTime = CurTime
-local _material = Material
+local _select = select
+local _Material = Material
 local _tonumber = tonumber
 local _isstring = isstring
+local _tostring = tostring
+local _next = next
 local _ColorToHSV = ColorToHSV
 local _HSVToColor = HSVToColor
+
+local CARD_DEFAULTS = {
+    font = 'danlib_font_18',
+    backgroundColor = _Color(23, 33, 43, 255),
+    outlineColor = _Color(70, 82, 98, 255),
+    textColor = _Color(235, 238, 242, 180),
+    iconColor = _Color(255, 255, 255, 180),
+    paddingX = 10,
+    paddingY = 5,
+    radius = 6,
+    outlineThickness = 1,
+    iconGap = 6
+}
+
+local EMPTY_CARD_OPTIONS = { }
+local CARD_TEXT_METRICS_CACHE = { }
+local CARD_TEXT_METRICS_ORDER = { }
+local CARD_TEXT_METRICS_LIMIT = 256
+local CARD_TEXT_METRICS_COUNT = 0
+local CARD_TEXT_METRICS_INDEX = 1
+
+local function _getNonNegativeNumber(value, default)
+    value = _tonumber(value)
+    if (value == nil) then
+        return default
+    end
+    return _max(value, 0)
+end
+
+local function _getCardTextSize(utils, text, font)
+    -- DanLib's safe helper strips markup tags; measure brace-containing text
+    -- literally because DrawTextCard renders it with SimpleText.
+    if _find(text, '{', 1, true) then
+        _SetFont(font)
+        return _GetTextSize(text)
+    end
+    return utils:GetSafeTextSize(text, font)
+end
+
+local function _getCardTextMetrics(utils, text, font)
+    if (text == '') then
+        return 0, 0, font
+    end
+
+    local fontCache = CARD_TEXT_METRICS_CACHE[font]
+    local cached = fontCache and fontCache[text]
+    if cached then
+        return cached.width, cached.height, cached.font
+    end
+
+    local textWidth, textHeight = _getCardTextSize(utils, text, font)
+    local drawFont = font
+    if (_type(textWidth) ~= 'number' or _type(textHeight) ~= 'number') then
+        drawFont = CARD_DEFAULTS.font
+        textWidth, textHeight = _getCardTextSize(utils, text, drawFont)
+    end
+
+    local metrics = {
+        width = _ceil(_tonumber(textWidth) or (#text * 8)),
+        height = _ceil(_tonumber(textHeight) or 18),
+        font = drawFont
+    }
+
+    if (CARD_TEXT_METRICS_COUNT < CARD_TEXT_METRICS_LIMIT) then
+        CARD_TEXT_METRICS_COUNT = CARD_TEXT_METRICS_COUNT + 1
+    else
+        local oldEntry = CARD_TEXT_METRICS_ORDER[CARD_TEXT_METRICS_INDEX]
+        local oldFontCache = oldEntry and CARD_TEXT_METRICS_CACHE[oldEntry.font]
+        if oldFontCache then
+            oldFontCache[oldEntry.text] = nil
+            if (_next(oldFontCache) == nil) then
+                CARD_TEXT_METRICS_CACHE[oldEntry.font] = nil
+            end
+        end
+    end
+
+    CARD_TEXT_METRICS_ORDER[CARD_TEXT_METRICS_INDEX] = {
+        font = font,
+        text = text
+    }
+    CARD_TEXT_METRICS_INDEX = CARD_TEXT_METRICS_INDEX % CARD_TEXT_METRICS_LIMIT + 1
+
+    fontCache = CARD_TEXT_METRICS_CACHE[font]
+    if (not fontCache) then
+        fontCache = { }
+        CARD_TEXT_METRICS_CACHE[font] = fontCache
+    end
+    fontCache[text] = metrics
+
+    return metrics.width, metrics.height, metrics.font
+end
 
 do
     --- Scales a value based on the current screen width.
     -- @param value (number): The value to scale.
     -- @return (number): The scaled value.
     function DBase:Scale(value)
-        return _round(value * (_ScrW() / 2560))
+        return _Round(value * (_ScrW() / 2560))
     end
 
     --- Scales a value based on the current screen height, ensuring a minimum value of 1.
@@ -153,12 +234,12 @@ do
 
     function DUtils:ScaleWide(w, ref)
         ref = ref or 1600
-        return _round(w / ref * _ScrW())
+        return _Round(w / ref * _ScrW())
     end
 
     function DUtils:ScaleTall(h, ref)
         ref = ref or 900
-        return _round(h / ref * _ScrH())
+        return _Round(h / ref * _ScrH())
     end
 
     --- Calculates the X position based on a relative percentage of the screen width.
@@ -179,14 +260,14 @@ do
     -- @param x (number): The reference width value.
     -- @return (number): The scaled width based on the current screen width.
     function DUtils:Width(x)
-        return 1920 / x * _ScrW()
+        return x / 1920 * _ScrW()
     end
 
     --- Scales a height value based on the standard height of 1080.
     -- @param y (number): The reference height value.
-    -- @return (number): The scaled height based on the current screen width.
+    -- @return (number): The scaled height based on the current screen height.
     function DUtils:Height(y)
-        return 1080 / y * _ScrW()
+        return y / 1080 * _ScrH()
     end
 
     --- Returns the current screen width in pixels.
@@ -208,7 +289,7 @@ do
     -- @return (number): Pixel X coordinate clamped to [0, ScrW()].
     function DUtils:ScreenX(fraction)
         local w = _ScrW()
-        return _Clamp(_round(w * fraction), 0, w)
+        return _Clamp(_Round(w * fraction), 0, w)
     end
 
     --- Converts a fraction (0.0-1.0) to a Y pixel position on the current screen.
@@ -218,7 +299,7 @@ do
     -- @return (number): Pixel Y coordinate clamped to [0, ScrH()].
     function DUtils:ScreenY(fraction)
         local h = _ScrH()
-        return _Clamp(_round(h * fraction), 0, h)
+        return _Clamp(_Round(h * fraction), 0, h)
     end
 end
 
@@ -232,26 +313,20 @@ function DUtils:DrawBlur(panel, intensity, depth)
     -- Get the screen position of the panel
     local x, y = panel:LocalToScreen(0, 0)
 
-    -- Set the draw color to white
-    draw_color(255, 255, 255)
-
-    -- Set the blur material
-    set_material(blurMaterial)
+    _SetDrawColor(255, 255, 255)
+    _SetMaterial(blurMaterial)
 
     -- Update the screen effect texture once before the loop
     if render then 
-        update_screen_effect_texture() 
+        _renderUpdateScreenEffectTexture() 
     end
 
     -- Loop to create the blur effect
     for i = 1, depth do
-        -- Calculate the blur amount for the current iteration
         local blurAmount = (i / depth) * intensity
         blurMaterial:SetFloat('$blur', blurAmount)
         blurMaterial:Recompute()
-
-        -- Draw the textured rectangle with the current blur
-        draw_textured_rect(-x, -y, _ScrW(), _ScrH())
+        _DrawTexturedRect(-x, -y, _ScrW(), _ScrH())
     end
 end
 
@@ -291,7 +366,7 @@ do
         local totalWidth = 0
 
         return text:gsub('.', function(char)
-            local charWidth = get_text_size(char)
+            local charWidth = _GetTextSize(char)
             totalWidth = totalWidth + charWidth
 
             -- Wrap when the maximum width has been reached
@@ -313,21 +388,16 @@ do
     function DUtils:TextWrap(text, font, maxWidth, ignoreTags)
         local totalWidth = 0
 
+        text = text or ''
         font = font or 'danlib_font_18'
-        set_font(font)
+        _SetFont(font)
 
-        local spaceWidth = get_text_size(' ')
+        local spaceWidth = _GetTextSize(' ')
 
-        -- Deletes tags if ignoreTags is set to true
-        -- Note that using the DUtils:TextSize or DUtils:GetTextSize functions
-        -- may cause tags to be counted as characters. In some cases this may be
-        -- undesirable and interfere with both the proper display of text and the calculation of element size.
-        -- It is therefore important to consider the possibility of ignoring tags when calculating text widths and sizes.
+        -- When ignoreTags is true, strip all tags supported by cl_markup.lua
+        -- before wrapping; otherwise the tag text is treated as literal text.
         if ignoreTags then
-            text = text:gsub('{color:%s*%d+,%s*%d+,%s*%d+}', '') -- Remove colour tags
-            text = text:gsub('{/color:}', '') -- Remove closing colour tag
-            text = text:gsub('{font:%s*[%w_]+}', '') -- Remove font tags
-            text = text:gsub('{/font:}', '') -- Remove closing font tag
+            text = self:CleanMarkupText(text)
         end
 
         return text:gsub('(%s?[%S]+)', function(word)
@@ -336,7 +406,7 @@ do
                 totalWidth = 0
             end
 
-            local wordWidth = get_text_size(word)
+            local wordWidth = _GetTextSize(word)
             totalWidth = totalWidth + wordWidth
 
             -- A wrapper if the word is too long
@@ -356,7 +426,7 @@ do
 
             totalWidth = wordWidth
             return '\n' .. word
-        end), select(2, text:gsub('\n', '')) + 1 -- Number of lines
+        end), _select(2, text:gsub('\n', '')) + 1 -- Number of lines
     end
 end
 
@@ -381,10 +451,16 @@ do
         alignment = alignment or TEXT_ALIGN_LEFT
         centerSpacing = centerSpacing or 0
 
+        -- Dual text uses plain text drawing, so remove markup before measuring and drawing.
+        topText = self:CleanMarkupText(topText)
+        bottomText = self:CleanMarkupText(bottomText)
+
         -- Function for trimming text with addition '...'
         local function truncateText(text, font, maxWidth)
             -- If maxWidth is not set, return the text unchanged
-            if (maxWidth == nil) then return text end
+            if (maxWidth == nil) then
+                return text
+            end
 
             local textWidth = self:TextSize(text, font).w
             if (textWidth <= maxWidth) then
@@ -416,8 +492,8 @@ do
         local topY = y - (totalHeight / 2) -- Top text
         local bottomY = topY + topHeight + centerSpacing -- Lower text
 
-        draw_text(topText, topFont, x, topY, topColor, alignment)
-        draw_text(bottomText, bottomFont, x, bottomY, bottomColor, alignment)
+        _DrawText(topText, topFont, x, topY, topColor, alignment)
+        _DrawText(bottomText, bottomFont, x, bottomY, bottomColor, alignment)
     end
 
     --- Draws two texts on the screen without truncation
@@ -442,8 +518,11 @@ do
         alignment = alignment or TEXT_ALIGN_LEFT
         centerSpacing = centerSpacing or 0
 
+        topText = self:CleanMarkupText(topText)
+        bottomText = self:CleanMarkupText(bottomText)
+
         -- Text processing without cropping
-        bottomText = self:TextWrap(bottomText, bottomFont, maxWidth)
+        bottomText = self:TextWrap(bottomText, bottomFont, maxWidth, true)
 
         -- Height revert
         local topHeight = self:TextSize(topText, topFont).h
@@ -454,8 +533,8 @@ do
         local topY = y - (totalHeight / 2) -- Top text
         local bottomY = topY + topHeight + centerSpacing -- Lower text
 
-        draw_text(topText, topFont, x, topY, topColor, alignment)
-        draw_text(bottomText, bottomFont, x, bottomY, bottomColor, alignment)
+        _DrawText(topText, topFont, x, topY, topColor, alignment)
+        _DrawText(bottomText, bottomFont, x, bottomY, bottomColor, alignment)
     end
 
     --- Draws text with an accompanying icon for added visual appeal.
@@ -470,7 +549,7 @@ do
     -- @param AlignX (number): The horizontal alignment (optional).
     -- @param AlignY (number): The vertical alignment (optional).
     function DUtils:DrawIconText(text, font, ColorText, icon, size, ColorIcon, x, y, AlignX, AlignY)
-        font = font or 'danlib_font_20'
+        font = font or 'danlib_font_18'
         size = size or 18
 
         local ColorDefault = color_white
@@ -521,20 +600,20 @@ do
         local w2 = self:TextSize(tText2, fFont2).w
 
         -- Draw the first text based on the alignment
-        draw_text(tText1, fFont1, x, y, cColor1, alignx, aligny)
+        _DrawText(tText1, fFont1, x, y, cColor1, alignx, aligny)
 
         -- Calculate the position for the second text based on alignment
         local offsetX = 4  -- Space between the texts
         if (alignx == TEXT_ALIGN_LEFT) then
             x = x + w1 + offsetX
         elseif (alignx == TEXT_ALIGN_RIGHT) then
-            x = x - w2 - offsetX
+            x = x - w1 - offsetX
         else  -- Center alignment
             x = x + (w1 + w2) * 0.5 + offsetX
         end
 
         -- Draw the second text
-        draw_text(tText2, fFont2, x, y, cColor2, alignx, aligny)
+        _DrawText(tText2, fFont2, x, y, cColor2, alignx, aligny)
     end
 end
 
@@ -551,26 +630,6 @@ function DUtils:InverseLerp(pos, p1, p2)
         return 1
     end
     return ((pos - p1) / range)
-end
-
---- Draws a loading animation with circles.
--- @param number w The width of the area to draw in.
--- @param number h The height of the area to draw in.
--- @param Color color The color of the circles (optional).
-function DUtils:DrawLoad(w, h, color)
-    color = color or DBase:GetColor('Blue')
-    local mat = _material('vgui/circle')
-
-    for i = 0, 3 do
-        -- Set the drawing color and material
-        draw_color(color)
-        set_material(mat)
-
-        -- Calculate the position and draw the textured rectangle
-        local x = w * 0.5 - i * 16 + 12
-        local y = h * 0.5 + 4 - 8 - _Clamp(_sin((_CurTime() - 0.2 * i) * 4), 0, 1) * 25
-        draw_textured_rect(x, y, 16, 16)
-    end
 end
 
 do
@@ -590,17 +649,9 @@ do
     -- @param color (Color): The color of the text.
     -- @param xAlign (number): The horizontal alignment.
     function DUtils:DrawNonParsedText(text, font, x, y, color, xAlign)
-        return draw_text(safeText(text), font, x, y, color, xAlign)
+        return _DrawText(safeText(text), font, x, y, color, xAlign)
     end
 end
-
---- Draws an outline around a rectangle.
--- @param x (number): The x-coordinate of the rectangle.
--- @param y (number): The y-coordinate of the rectangle.
--- @param w (number): The width of the rectangle.
--- @param h (number): The height of the rectangle.
--- @param color (Color): The color of the outline (optional).
-function DUtils:DrawOutline(x, y, w, h, color) end
 
 --- Draws a rectangle with an outline.
 -- @param x (number): The x-coordinate of the rectangle.
@@ -609,20 +660,25 @@ function DUtils:DrawOutline(x, y, w, h, color) end
 -- @param h (number): The height of the rectangle.
 -- @param color (Color) The color of the rectangle (optional).
 -- @param number width The width of the outline (optional).
+function DUtils:DrawOutlinedRect(x, y, w, h, color, width)
+    _SetDrawColor(color or color_white)
+    _DrawOutlinedRect(x or 0, y or 0, w or 0, h or 0, width or 1)
+end
+
 function DUtils:OutlinedRect(x, y, w, h, color, width)
-    draw_color(color or color_white)
-    draw_outlined_rect(x or 0, y or 0, w or 0, h or 0, width or 1)
+    self:DrawOutlinedRect(x, y, w, h, color, width)
 end
 
 --- Gets the size of the specified text in the given font.
 -- @param text (string): The text to measure.
 -- @param font (string): The font to use (optional).
--- @return table: A table containing the width and height of the text.
+-- @return number, number: The width and height of the text.
 function DUtils:GetTextSize(text, font)
     text = text or 'No data'
-    font = font or 'danlib_font_22'
-    set_font(font)
-    return get_text_size(text)
+    text = self:CleanMarkupText(text)
+    font = font or 'danlib_font_18'
+    _SetFont(font)
+    return _GetTextSize(text)
 end
 
 --- Returns the width and height of the specified text in the given font.
@@ -630,9 +686,10 @@ end
 -- @param font (string): The font to use (optional).
 -- @return table A table with width (w) and height (h) of the text.
 function DUtils:TextSize(text, font)
-    font = font or 'danlib_font_20'
-    set_font(font)
-    local width, height = get_text_size(text)
+    text = self:CleanMarkupText(text or '')
+    font = font or 'danlib_font_18'
+    _SetFont(font)
+    local width, height = _GetTextSize(text)
     return {
         w = width,
         h = height
@@ -647,8 +704,8 @@ end
 -- @param color (Color): The color of the rectangle (optional).
 function DUtils:DrawRect(x, y, w, h, color)
     color = color or color_white
-    draw_color(color)
-    draw_rect(x, y, w, h)
+    _SetDrawColor(color)
+    _DrawRect(x, y, w, h)
 end
 
 --- Draws a line between two points.
@@ -659,9 +716,8 @@ end
 -- @param color (Color): The color of the line (optional).
 function DUtils:DrawLine(x, y, eX, eY, color)
     color = color or color_white
-
-    draw_color(color)
-    draw_line(x, y, eX, eY)
+    _SetDrawColor(color)
+    _DrawLine(x, y, eX, eY)
 end
 
 do
@@ -689,8 +745,8 @@ do
 
         -- If rounding is not required, draw a rectangle
         if (roundness == 0) then
-            draw_color(color)
-            draw_rect(x, y, w, h)
+            _SetDrawColor(color)
+            _DrawRect(x, y, w, h)
         else
             -- Drawing a rounded rectangle
             _RoundedBoxEx(roundness, x, y, w, h, color, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight)
@@ -715,7 +771,6 @@ do
     -- @param h: Height of the box
     -- @param colour: Box colour
     function DUtils:DrawRoundedTopBox(x, y, w, h, color)
-        -- Draw a box with only the top corners rounded
         draw_rounded_box_ex(x, y, w, h, color, true, true, false, false)
     end
 
@@ -726,7 +781,6 @@ do
     -- @param h: Height of the box
     -- @param colour: Box colour
     function DUtils:DrawRoundedBottomBox(x, y, w, h, color)
-        -- Draw a box with only the bottom corners rounded
         draw_rounded_box_ex(x, y, w, h, color, false, false, true, true)
     end
 
@@ -737,7 +791,6 @@ do
     -- @param h: Height of the box
     -- @param colour: Box colour
     function DUtils:DrawRoundedLeftBox(x, y, w, h, color)
-        -- Draw a box with only the left corners rounded
         draw_rounded_box_ex(x, y, w, h, color, true, false, true, false)
     end
 
@@ -748,7 +801,6 @@ do
     -- @param h: Height of the box
     -- @param colour: Box colour
     function DUtils:DrawRoundedRightBox(x, y, w, h, color)
-        -- Draw a box with only the right corners rounded
         draw_rounded_box_ex(x, y, w, h, color, false, true, false, true)
     end
 end
@@ -757,21 +809,23 @@ end
 -- @param vertices: A table of vertices defining a polygon. Each vertex must be represented as a table with coordinates {x, y}.
 -- @param color: The colour of the polygon. The default colour is white (255, 255, 255, 255, 255).
 function DUtils:DrawPoly(vertices, color)
-    -- Set the default colour if not passed in
     color = color or color_white
-
     -- Check that the vertex table is not empty and contains at least one vertex
     if (vertices and #vertices > 0) then
-        -- Turning off the texture for rendering
         _NoTexture()
-        -- Set the colour for rendering
-        draw_color(color)
-        -- Draw a polygon using an array of vertices
-        draw_poly(vertices)
+        _SetDrawColor(color)
+        _DrawPoly(vertices)
     end
 end
 
 do
+    --- Checks if a string is a valid URL.
+    -- @param str (string): The string to check.
+    -- @return (boolean): Returns true if the string is a valid URL, false otherwise.
+    function DBase:IsURL(str)
+        return str:find('https?://[%w-_%.%?%.:/%+=&]+') and true or false
+    end
+
     --- Draws a material at a specified position with optional rotation.
     -- @param x (number): The x-coordinate of the material.
     -- @param y (number): The y-coordinate of the material.
@@ -782,15 +836,15 @@ do
     -- @param ang (number): The angle for rotation (optional).
     function DUtils:DrawMaterial(x, y, w, h, color, mat, ang)
         color = color or color_white
-        mat = mat or _material('error')
+        mat = mat or _Material('error')
 
-        draw_color(color)
-        set_material(mat)
+        _SetDrawColor(color)
+        _SetMaterial(mat)
         
         if ang then
-            draw_textured_rect_rotated(x, y, w, h, ang)
+            _DrawTexturedRectRotated(x, y, w, h, ang)
         else
-            draw_textured_rect(x, y, w, h)
+            _DrawTexturedRect(x, y, w, h)
         end
     end
 
@@ -806,6 +860,99 @@ do
         else
             self:DrawMaterial(x, y, size, size, strIconCol or DBase:Theme('mat', 200), strIcon)
         end
+    end
+
+    --- Draw an auto-sized rounded card with text and an optional icon.
+    -- @param x (number): Left coordinate.
+    -- @param y (number): Top coordinate.
+    -- @param text (string|number): Plain text to measure and draw; markup is not parsed.
+    -- @param options (table): Optional font, colors, padding, radius, icon, panel and anchor.
+    -- Set outline = false to skip DrawOutlinedRoundedRect while keeping the card background.
+    -- @return number, number: The calculated card width and height.
+    -- @usage DanLib.Utils:DrawTextCard(20, 20, 'Frontend', { icon = Material('icon16/comments.png') })
+    -- @usage DanLib.Utils:DrawTextCard(8, 8, 'Upgrade your plan', { panel = self })
+    -- @usage DanLib.Utils:DrawTextCard(w - 6, h * 0.5, 'Matches', { anchor = 'right', centerY = true, panel = self })
+    function DUtils:DrawTextCard(x, y, text, options)
+        options = options or EMPTY_CARD_OPTIONS
+        if (text == nil or text == false) then
+            text = ''
+        elseif (_type(text) ~= 'string') then
+            text = _tostring(text)
+        end
+
+        local font = options.font or CARD_DEFAULTS.font
+        local textWidth, textHeight
+        textWidth, textHeight, font = _getCardTextMetrics(self, text, font)
+
+        local icon = options.icon
+        local iconSize = 0
+        local iconGap = 0
+
+        if icon then
+            iconSize = _getNonNegativeNumber(options.iconSize, textHeight)
+            if (iconSize > 0 and text ~= '') then
+                iconGap = _getNonNegativeNumber(options.iconGap, CARD_DEFAULTS.iconGap)
+            end
+        end
+
+        local paddingX, paddingY
+        local padding = options.padding
+        if (_type(padding) == 'table') then
+            paddingX = _getNonNegativeNumber(options.paddingX or padding.x or padding[1], CARD_DEFAULTS.paddingX)
+            paddingY = _getNonNegativeNumber(options.paddingY or padding.y or padding[2], CARD_DEFAULTS.paddingY)
+        else
+            local sharedPadding = _getNonNegativeNumber(padding, CARD_DEFAULTS.paddingX)
+            paddingX = _getNonNegativeNumber(options.paddingX, sharedPadding)
+            paddingY = _getNonNegativeNumber(options.paddingY, padding == nil and CARD_DEFAULTS.paddingY or sharedPadding)
+        end
+
+        local contentHeight = _max(textHeight, iconSize)
+        local cardWidth = _ceil(paddingX * 2 + iconSize + iconGap + textWidth)
+        local cardHeight = _ceil(paddingY * 2 + contentHeight)
+        local radius = _min(_getNonNegativeNumber(options.cornerRadius, CARD_DEFAULTS.radius), cardWidth * 0.5, cardHeight * 0.5)
+        local drawX, drawY = x, y
+        local panel = options.panel
+
+        if (options.anchor == 'right') then
+            drawX = x - cardWidth
+        elseif (options.anchor == 'center') then
+            drawX = x - cardWidth * 0.5
+        end
+
+        if options.centerY then
+            drawY = y - cardHeight * 0.5
+        end
+
+        local backgroundColor = options.backgroundColor
+        if (backgroundColor ~= false) then
+            _RoundedBox(radius, drawX, drawY, cardWidth, cardHeight, backgroundColor or CARD_DEFAULTS.backgroundColor)
+        end
+
+        local outlineColor = options.outlineColor
+        if (options.outline ~= false and outlineColor ~= false) then
+            local outlineThickness = _getNonNegativeNumber(options.outlineThickness, CARD_DEFAULTS.outlineThickness)
+            if (outlineThickness > 0) then
+                local drawColor = outlineColor or CARD_DEFAULTS.outlineColor
+                if (panel and panel.DrawOutlinedRoundedRect) then
+                    panel:DrawOutlinedRoundedRect(drawX, drawY, cardWidth, cardHeight, radius, outlineThickness, drawColor)
+                else
+                    surface.DrawOutlinedRoundedRect(drawX, drawY, cardWidth, cardHeight, radius, outlineThickness, drawColor)
+                end
+            end
+        end
+
+        local contentX = drawX + paddingX
+        if (icon and iconSize > 0) then
+            local iconY = drawY + (cardHeight - iconSize) * 0.5
+            self:DrawIconOrMaterial(contentX, iconY, iconSize, icon, options.iconColor or CARD_DEFAULTS.iconColor)
+            contentX = contentX + iconSize + iconGap
+        end
+
+        if (text ~= '') then
+            _SimpleText(text, font, contentX, drawY + cardHeight * 0.5, options.textColor or CARD_DEFAULTS.textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        end
+
+        return cardWidth, cardHeight
     end
 end
 
@@ -866,9 +1013,7 @@ do
         options = options or { }
         
         -- Calculate or use provided size
-        local iconSize = customSize or self:CalculateAdaptiveIconSize(parentW, parentH, 
-            options.minSize, options.maxSize, options)
-        
+        local iconSize = customSize or self:CalculateAdaptiveIconSize(parentW, parentH, options.minSize, options.maxSize, options)
         -- Calculate centered position if requested
         local finalX, finalY = x, y
         if options.centerX then
@@ -919,13 +1064,13 @@ do
     --- Sets the parameters for the operation of the cStepsil.
     -- @param stencilValue: Value for stencil, defaults to 1.
     local function SetupStencil(stencilValue)
-        set_stencil_write_mask(1)
-        set_stencil_test_mask(1)
-        set_stencil_fail_operation(STENCILOPERATION_REPLACE)
-        set_stencil_pass_operation(STENCILOPERATION_ZERO)
-        set_stencilZ_fail_operation(STENCILOPERATION_ZERO)
-        set_stencil_compare_function(STENCILCOMPARISONFUNCTION_NEVER)
-        set_stencil_reference_value(stencilValue)
+        _renderSetStencilWriteMask(1)
+        _renderSetStencilTestMask(1)
+        _renderSetStencilFailOperation(STENCILOPERATION_REPLACE)
+        _renderSetStencilPassOperation(STENCILOPERATION_ZERO)
+        _renderSetStencilZFailOperation(STENCILOPERATION_ZERO)
+        _renderSetStencilCompareFunction(STENCILCOMPARISONFUNCTION_NEVER)
+        _renderSetStencilReferenceValue(stencilValue)
     end
 
     --- Performs operations on the mask and draw function.
@@ -936,39 +1081,39 @@ do
         -- Use the default value if not passed.
         stencil = stencil or 1
 
-        clear_stencil()
-        set_stencil_enable(true)
+        _renderClearStencil()
+        _renderSetStencilEnable(true)
 
         -- Customising the stencil for the mask.
         SetupStencil(stencil)
 
             -- Drawing the mask.
-            draw_color(color_white)
+            _SetDrawColor(color_white)
             _NoTexture()
             mask()
 
         -- Set parameters for drawing inside the mask.
-        set_stencil_fail_operation(STENCILOPERATION_ZERO)
-        set_stencil_pass_operation(STENCILOPERATION_REPLACE)
-        set_stencilZ_fail_operation(STENCILOPERATION_ZERO)
-        set_stencil_compare_function(STENCILCOMPARISONFUNCTION_EQUAL)
-        set_stencil_reference_value(stencil)
+        _renderSetStencilFailOperation(STENCILOPERATION_ZERO)
+        _renderSetStencilPassOperation(STENCILOPERATION_REPLACE)
+        _renderSetStencilZFailOperation(STENCILOPERATION_ZERO)
+        _renderSetStencilCompareFunction(STENCILCOMPARISONFUNCTION_EQUAL)
+        _renderSetStencilReferenceValue(stencil)
 
             -- We perform drawing in the mask area.
             func()
 
-        set_stencil_enable(false)
+        _renderSetStencilEnable(false)
         -- Clearing the stencil.
-        clear_stencil()
+        _renderClearStencil()
     end
 
     --- Performs operations with the inverse mask and draw function.
     -- @param maskFn: Function for drawing the mask.
     -- @param drawFn: Function for rendering in the inverse region of the mask.
     function DUtils:DrawMaskInverse(maskFn, drawFn)
-        clear_stencil()
-        set_stencil_enable(true)
-        depth_range(0, 1)
+        _renderClearStencil()
+        _renderSetStencilEnable(true)
+        _renderDepthRange(0, 1)
 
             -- Customising the stencil for the mask.
             SetupStencil(1)
@@ -976,30 +1121,79 @@ do
             maskFn()
 
         -- Set parameters for drawing outside the mask.
-        set_stencil_fail_operation(STENCILOPERATION_REPLACE)
-        set_stencil_pass_operation(STENCILOPERATION_REPLACE)
-        set_stencilZ_fail_operation(STENCILOPERATION_ZERO)
-        set_stencil_compare_function(STENCILCOMPARISONFUNCTION_EQUAL)
-        set_stencil_reference_value(0)
+        _renderSetStencilFailOperation(STENCILOPERATION_REPLACE)
+        _renderSetStencilPassOperation(STENCILOPERATION_REPLACE)
+        _renderSetStencilZFailOperation(STENCILOPERATION_ZERO)
+        _renderSetStencilCompareFunction(STENCILCOMPARISONFUNCTION_EQUAL)
+        _renderSetStencilReferenceValue(0)
 
             -- We perform drawing in the inverse region of the mask.
             drawFn()
 
-        depth_range(0, 1)
-        set_stencil_enable(false)
+        _renderDepthRange(0, 1)
+        _renderSetStencilEnable(false)
         -- Clearing the stencil.
-        clear_stencil()
+        _renderClearStencil()
     end
 end
 
 do
     -- Cache for calculating cross-section sizes (to avoid repeated calculations)
-    local gradientMatR = _material('gui/gradient')
-    local gradientMatU = _material('gui/gradient_up') 
-    local gradientMatD = _material('gui/gradient_down')
+    local gradientMatR = _Material('gui/gradient')
+    local gradientMatU = _Material('gui/gradient_up') 
+    local gradientMatD = _Material('gui/gradient_down')
 
     -- Cache for calculating section sizes (avoiding repeated calculations)
     local sectionSizeCache = { }
+
+    -- Draw a two-color gradient overlay within a rounded-rectangle polygon.
+    -- A rectangular textured overlay reaches the square outer bounds after
+    -- the rounded base has been drawn, which is why the trailing corners lose
+    -- their rounding.
+    local function _drawRoundedGradientOverlay(horizontal, x, y, w, h, radius, color, material)
+        radius = _Clamp(_tonumber(radius) or 8, 0, _min(w, h) * 0.5)
+        _SetMaterial(material)
+        _SetDrawColor(color.r, color.g, color.b, color.a or 255)
+
+        if (radius <= 0) then
+            if (horizontal) then
+                _DrawTexturedRectUV(x, y, w, h, 1, 0, 0, 1)
+            else
+                _DrawTexturedRect(x, y, w, h)
+            end
+            return
+        end
+
+        local vertices = { }
+        local segments = 8
+        -- Clockwise quarter-arcs. The polygon itself clips the gradient
+        -- material to the rounded silhouette without touching stencil state.
+        local corners = {
+            { x + w - radius, y + radius, -90, 0 },
+            { x + w - radius, y + h - radius, 0, 90 },
+            { x + radius, y + h - radius, 90, 180 },
+            { x + radius, y + radius, 180, 270 },
+        }
+
+        for cornerIndex, corner in _ipairs(corners) do
+            local firstStep = cornerIndex == 1 and 0 or 1
+            for step = firstStep, segments do
+                local angle = _rad(corner[3] + (corner[4] - corner[3]) * step / segments)
+                local px = corner[1] + _cos(angle) * radius
+                local py = corner[2] + _sin(angle) * radius
+                local u = horizontal and (1 - (px - x) / w) or ((px - x) / w)
+                local v = (py - y) / h
+                vertices[#vertices + 1] = {
+                    x = px,
+                    y = py,
+                    u = u,
+                    v = v,
+                }
+            end
+        end
+
+        _DrawPoly(vertices)
+    end
 
     --- Draws a multi-color gradient with rounded corners
     -- @param x (number): X coordinate of the upper-left corner
@@ -1021,7 +1215,7 @@ do
     -- @note For optimal performance, use an even number of colors.
     -- @since 2.1
     function DUtils:DrawGradientBox(direction, x, y, w, h, radius, ...)
-        local colors = {...}
+        local colors = { ... }
         local colorCount = #colors
         
         -- If there are less than 2 colors, we use the default colors (blue-orange)
@@ -1036,6 +1230,16 @@ do
         -- Determining the orientation of the gradient
         local horizontal = direction ~= 1
         local dimension = horizontal and w or h
+
+        -- A single transition spans the entire box. Draw its overlay as a
+        -- textured rounded polygon so the last color cannot square off the
+        -- right/bottom corners. Keep the existing multi-stop path unchanged.
+        if (colorCount == 2) then
+            local roundedRadius = _Clamp(_tonumber(radius) or 8, 0, _min(w, h) * 0.5)
+            _RoundedBox(roundedRadius, x, y, w, h, colors[1])
+            _drawRoundedGradientOverlay(horizontal, x, y, w, h, roundedRadius, colors[2], horizontal and gradientMatR or gradientMatU)
+            return
+        end
         
         -- Cached calculation of the section size
         local cacheKey = colorCount .. '_' .. dimension
@@ -1071,25 +1275,25 @@ do
             currentPos = currentPos + secSize
             local color = colors[colorIndex]
             
-            draw_color(color.r, color.g, color.b, color.a)
+            _SetDrawColor(color.r, color.g, color.b, color.a)
             
             -- The first gradient transition
-            set_material(horizontal and gradientMatR or gradientMatU)
+            _SetMaterial(horizontal and gradientMatR or gradientMatU)
             
             if horizontal then
-                draw_textured_rect_uv(currentPos, y, secSize, h, 1, 0, 0, 1)
+                _DrawTexturedRectUV(currentPos, y, secSize, h, 1, 0, 0, 1)
             else
-                draw_textured_rect(x, currentPos, w, secSize)
+                _DrawTexturedRect(x, currentPos, w, secSize)
             end
             
             -- The second gradient transition (if there is a next color)
             if colors[colorIndex + 1] then
-                set_material(horizontal and gradientMatR or gradientMatD)
+                _SetMaterial(horizontal and gradientMatR or gradientMatD)
                 
                 if horizontal then
-                    draw_textured_rect(currentPos + secSize, y, secSize, h)
+                    _DrawTexturedRect(currentPos + secSize, y, secSize, h)
                 else
-                    draw_textured_rect(x, currentPos + secSize, w, secSize)
+                    _DrawTexturedRect(x, currentPos + secSize, w, secSize)
                 end
             end
             
@@ -1108,10 +1312,9 @@ do
     function DUtils:DrawTextureGradient(x, y, width, height, startU, startV, endU, endV, color, texture)
         color = color or DBase:Theme('secondary_dark')
         texture = texture or 'vgui/alpha-back'
-
-        draw_texture(draw_texture_id(texture))
-        draw_color(color)
-        draw_textured_rect_uv(x, y, width, height, startU, startV, endU, endV)
+        _SetTexture(_GetTextureID(texture))
+        _SetDrawColor(color)
+        _DrawTexturedRectUV(x, y, width, height, startU, startV, endU, endV)
     end
 
     --- Draws a gradient rectangle on the screen.
@@ -1124,15 +1327,17 @@ do
     function DUtils:DrawGradient(x, y, w, h, dir, color)
         color = color or color_white -- Set default colour if not specified
 
-        -- Define a table for comparing gradient directions and materials
-        local gradientMaterials = {
-            [BOTTOM] = DMaterial['grad_u'],
-            [LEFT] = DMaterial['grad_l'],
-            [RIGHT] = DMaterial['grad_r'],
-        }
+        local gradient
+        if (dir == BOTTOM) then
+            gradient = DMaterial['grad_u']
+        elseif (dir == LEFT) then
+            gradient = DMaterial['grad_l']
+        elseif (dir == RIGHT) then
+            gradient = DMaterial['grad_r']
+        else
+            gradient = DMaterial['grad_d']
+        end
 
-        -- Get a gradient material depending on the direction, or use the default value
-        local gradient = gradientMaterials[dir] or DMaterial['grad_d']
         -- Drawing the gradient material
         self:DrawMaterial(x, y, w, h, color, gradient)
     end
@@ -1152,6 +1357,9 @@ do
         color = color or color_white
         -- Set the default number of segments
         seg = seg or 30
+        if (seg <= 0) then
+            return { }
+        end
 
         local cir = { }
         -- Angle in radians
@@ -1180,15 +1388,12 @@ do
 
         -- Checking that the circle contains at least one vertex
         if (#cir > 0) then -- (cir and #cir > 0)
-            -- Turning off the texture for rendering
             _NoTexture()
-            -- Set the colour for rendering
-            draw_color(color)
-            -- Drawing a circle
-            draw_poly(cir)
+            _SetDrawColor(color)
+            _DrawPoly(cir)
         end
 
-        return cir  -- Return the table with the vertices of the circle
+        return cir -- Return the table with the vertices of the circle
     end
 
     --- Calculates the coordinates of the vertices of the circle.
@@ -1201,6 +1406,10 @@ do
     function DUtils:CalculateCircle(sx, sy, radius, seg, angle)
         -- Set the default number of segments
         seg = seg or 30
+        if (seg <= 0) then
+            return { }
+        end
+
         local cir = { }
         -- Angle in radians
         local ang = -_rad(angle or 0)
@@ -1242,6 +1451,10 @@ do
     function DUtils:DrawArcT(x, y, ang, p, rad, color, seg)
         -- Set the default number of segments
         seg = seg or 80
+        if (seg <= 0) then
+            return
+        end
+
         -- Set the default colour
         color = color or color_white
         -- Correcting the angle
@@ -1265,13 +1478,11 @@ do
 
         -- Set the colour and disable the texture for rendering
         _NoTexture()
-        -- Set the colour for rendering
-        draw_color(color)
-        -- Drawing the arc
-        draw_poly(circle)
+        _SetDrawColor(color)
+        _DrawPoly(circle)
     end
 
-    --- Draws a wedge of a circle, used for the forward FOV indicator.
+    --- Builds and returns the vertex points for a circular wedge.
     -- @param x (number): The x-coordinate of the center of the wedge.
     -- @param y (number): The y-coordinate of the center of the wedge.
     -- @param radius (number): The radius of the wedge.
@@ -1281,9 +1492,15 @@ do
     -- @return (table): A table containing the points that define the wedge.
     function DUtils:DrawWedge(x, y, radius, angle, direction, res)
         local points = { }
-        DTable:Add(points, { x = x, y = y }) -- Add the center point
+        DTable:Add(points, {
+            x = x,
+            y = y
+        }) -- Add the center point
 
         local processedRes = _ceil(angle * res)  -- Calculate the number of segments
+        if (processedRes <= 0) then
+            return points
+        end
 
         for i = 0, processedRes do
             -- Calculate the current angle in radians
@@ -1313,51 +1530,9 @@ do
             { x = xpos - 10, y = ypos + 45 },
             { x = xpos - 20, y = ypos + 50 },
         }
-        draw_color(color)
+        _SetDrawColor(color)
         _NoTexture()
-        draw_poly(mask)
-    end
-end
-
-do
-    local Icon, size2, ang
-    -- Load the material for the icon
-    DBase:GetMaterial('CiiJ0Kg', function(mat)
-        Icon = mat
-    end)
-
-    --- Draws a loading icon at the specified position with rotation.
-    -- @param x (number): The x-coordinate for the loading icon.
-    -- @param y (number): The y-coordinate for the loading icon.
-    -- @param size (number): The size of the loading icon.
-    -- @param speed (number): The speed of the rotation (optional).
-    -- @param col (Color): The color of the loading icon (optional).
-    -- @param center (boolean): If true, centers the icon (optional).
-    -- @param earse (boolean): If true, applies easing to the rotation (optional).
-    function DUtils:Loading(x, y, size, speed, col, center, earse)
-        -- if (loading:GetMaterial() == nil) then return end -- Ensure material is loaded
-        col = col or color_white -- Default color
-        speed = speed or 100 -- Default speed
-        size2 = center and 0 or size * 0.5 -- Calculate offset based on centering
-
-        -- Calculate the angle for rotation
-        if earse then
-            ang = _EaseInOut(((-_CurTime() * speed) % 360) / 360, 0.5, 0.5) * 360
-        else
-            ang = -_CurTime() % 360 * speed
-        end
-
-        -- Draw the loading icon
-        draw_color(col.r, col.g, col.b, col.a)
-        set_material(Icon)
-        draw_textured_rect_rotated(x + size2, y + size2, size, size, ang)
-    end
-
-    --- Checks if a string is a valid URL.
-    -- @param str (string): The string to check.
-    -- @return (boolean): Returns true if the string is a valid URL, false otherwise.
-    function DBase:IsURL(str)
-        return str:find('https?://[%w-_%.%?%.:/%+=&]+') and true or false
+        _DrawPoly(mask)
     end
 end
 
@@ -1378,11 +1553,6 @@ do
         -- Convert back to color from the manipulated HSV values and return
         return _HSVToColor(newH, newS, newV)
     end
-
-    -- function DUtils:ManipulateColor(color, deltaH, deltaS, deltaV)
-    --     local h, s, v = _ColorToHSV(color)
-    --     return _HSVToColor(clamp(h + deltaH, 0, 360), clamp(s + deltaS, 0, 1), clamp(v + deltaV, 0, 1))
-    -- end
 
     --- Adjusts the color values to improve visibility and returns a Color object.
     -- This function modifies the RGB values if they are below a certain threshold 
@@ -1406,7 +1576,7 @@ do
     -- @return (Color) The resulting colour after interpolation.
     function DUtils:LerpColor(frac, from, to)
         -- Check that the frac is between 0 and 1
-        frac = clamp(frac, 0, 1)
+        frac = _Clamp(frac, 0, 1)
 
         -- Perform linear interpolation for each colour component
         local r = _Lerp(frac, from.r, to.r)
@@ -1480,15 +1650,14 @@ do
     end
 
     --- Converts a hexadecimal colour string to a Color object.
-    -- Returns `fallback` (or white) when the hex value is absent or too short
-    -- to prevent nil-arithmetic crashes inside UiColor.
+    -- Returns `fallback` (or white) when the value is not a valid six-digit hex colour.
     -- @param hex (string): Hex colour, with or without leading '#' (e.g. '#754fd6', 'e07e22')
     -- @param alpha (number|nil): Alpha channel (optional, default 255)
     -- @param fallback (Color|nil): Returned when hex is nil or malformed (optional, default white)
     -- @return Color
     function DUtils:HexColor(hex, alpha, fallback)
-        hex = (hex or ''):gsub('#', '')
-        if (#hex < 6) then
+        hex = _type(hex) == 'string' and hex:gsub('#', '') or ''
+        if (#hex < 6 or not _match(hex:sub(1, 6), '^%x%x%x%x%x%x$')) then
             return fallback or _Color(255, 255, 255, alpha or 255)
         end
         return self:UiColor(_tonumber('0x' .. hex:sub(1, 2)) or 0, _tonumber('0x' .. hex:sub(3, 4)) or 0, _tonumber('0x' .. hex:sub(5, 6)) or 0, alpha or 255)
@@ -1525,9 +1694,10 @@ do
 
     --- Converts HSL to RGB
     -- @param h (number): Colour tone (0-360)
-    -- @param s (number): Saturation (0-100)
-    -- @param l (number): Brightness (0-100)
+    -- @param s (number): Saturation (0-1)
+    -- @param l (number): Lightness (0-1)
     -- @return number, number, number: RGB values (0-255)
+    -- Note: RGBtoHSL returns saturation and lightness as percentages; divide them by 100 before passing them here.
     function DUtils:HSLtoRGB(h, s, l)
         local r, g, b
 
@@ -1543,6 +1713,7 @@ do
                     t = 
                     t - 1
                 end
+
                 if (t < 1 / 6) then
                     return p + (q - p) * 6 * t
                 elseif (t < 1 / 2) then
@@ -1661,12 +1832,12 @@ do
     --- Parses colour values from a string depending on the specified format.
     -- @param input (string): A string containing comma-separated colour values.
     -- @param type (string): The type of format to use for parsing. Possible values are 'CMYK', 'HSV', 'HSL', 'HEX', 'RGB'.
-    -- @return number, number, number, number, number, number:
-    --         Returns the appropriate colour components.
-    --         For HEX, returns (r, g, b, a), where a is 255 (full opacity).
-    --         For RGB, returns (r, g, b, a) with a = 255 by default.
-    --         If the format is not recognised, returns (nil, nil, nil, nil, nil).
+    -- @return The parsed components; HEX and RGB return (r, g, b, a), with a defaulting to 255. Invalid input or an unknown format returns four nil values.
     function DUtils:ParseColor(input, type)
+        if (_type(input) ~= 'string') then
+            return nil, nil, nil, nil
+        end
+
         if (type == 'CMYK') then
             local c, m, y, k = input:match('(%d+),%s*(%d+),%s*(%d+),%s*(%d+)')
             return _tonumber(c), _tonumber(m), _tonumber(y), _tonumber(k)
@@ -1677,8 +1848,8 @@ do
             local h, s, l = input:match('(%d+),%s*(%d+),%s*(%d+)')
             return _tonumber(h), _tonumber(s), _tonumber(l)
         elseif (type == 'HEX') then
-            if input:match('^#?([0-9A-Fa-f]{6})$') then
-                local hex = input:gsub('#', '')
+            local hex = input:match('^#?(%x%x%x%x%x%x)$')
+            if (hex) then
                 local r = _tonumber(hex:sub(1, 2), 16)
                 local g = _tonumber(hex:sub(3, 4), 16)
                 local b = _tonumber(hex:sub(5, 6), 16)
@@ -1749,7 +1920,7 @@ do
     -- @param roughness: The level of detail of the arc.
     -- @param colour: Arc colour.
     function DUtils:DrawArc(cx, cy, radius, thickness, startang, endang, roughness, color)
-        draw_color(color or color_white)
+        _SetDrawColor(color or color_white)
         self:SurfaceDrawArc(self:PrecacheArc(cx, cy, radius, thickness, startang, endang, roughness))
     end
 
@@ -1758,7 +1929,7 @@ do
     function DUtils:SurfaceDrawArc(arc)
         _NoTexture()
         for k, v in _ipairs(arc) do
-            draw_poly(v)
+            _DrawPoly(v)
         end
     end
 
@@ -1773,6 +1944,10 @@ do
     -- @return: A table containing the triangles to draw the arc.
     function DUtils:PrecacheArc(cx, cy, radius, thickness, startang, endang, roughness)
         local triarc = { }
+        if (radius <= 0) then
+            return triarc
+        end
+
         -- Setting the minimum detail
         local step = _max(roughness or 1, 1)
         startang = startang or 0
@@ -1789,7 +1964,12 @@ do
         for deg = startang, endang, step do
             local rad = _rad(deg)
             local ox, oy = cx + (_cos(rad) * r), cy + (-_sin(rad) * r)
-            DTable:Add(inner, { x = ox, y = oy, u = (ox - cx) / radius + 0.5, v = (oy - cy) / radius + 0.5 })
+            DTable:Add(inner, {
+                x = ox,
+                y = oy,
+                u = (ox - cx) / radius + 0.5,
+                v = (oy - cy) / radius + 0.5
+            })
         end
 
         -- Points of the outer arc
@@ -1799,22 +1979,23 @@ do
         for deg = startang, endang, step do
             local rad = _rad(deg)
             local ox, oy = cx + (_cos(rad) * radius), cy + (-_sin(rad) * radius)
-            DTable:Add(outer, { x = ox, y = oy, u = (ox - cx) / radius + 0.5, v = (oy - cy) / radius + 0.5 })
+            DTable:Add(outer, {
+                x = ox,
+                y = oy,
+                u = (ox - cx) / radius + 0.5,
+                v = (oy - cy) / radius + 0.5
+            })
         end
 
-        -- Point Triangulation
-        for tri = 1, #inner * 2 do
-            local p1 = outer[_floor(tri / 2) + 1]
-            local p3 = inner[_floor((tri + 1) / 2) + 1]
-            local p2
+        -- Create two valid triangles for each pair of adjacent arc points.
+        for i = 1, #inner - 1 do
+            local innerStart = inner[i]
+            local innerEnd = inner[i + 1]
+            local outerStart = outer[i]
+            local outerEnd = outer[i + 1]
 
-            if (tri % 2 == 0) then
-                p2 = outer[_floor((tri + 1) / 2)]
-            else
-                p2 = inner[_floor((tri + 1) / 2)]
-            end
-
-            DTable:Add(triarc, { p1, p2, p3 })
+            DTable:Add(triarc, { outerStart, innerStart, innerEnd })
+            DTable:Add(triarc, { outerEnd, outerStart, innerEnd })
         end
 
         return triarc
@@ -1878,15 +2059,14 @@ do
     -- @return: The unique identifier for the scrolling text, or -1 if the scrolling text has completed.
     --
     -- Example of using the DrawScrollingText function:
-    --  local scrID = DUtils:DrawScrollingText(nil, 'Hello, World!', 'danlib_font_20', 100, 200, Color(255, 255, 255), 0, 0)
+    --  local scrID = DUtils:DrawScrollingText(nil, 'Hello, World!', 'danlib_font_18', 100, 200, Color(255, 255, 255), 0, 0)
     -- 
     --  local function DrawScrollingTextExample()
     --      if scrID then
-    --          scrID = DUtils:DrawScrollingText(scrID, 'Hello, World!', 'danlib_font_20', 100, 200, Color(255, 255, 255), 0, 0)
+    --          scrID = DUtils:DrawScrollingText(scrID, 'Hello, World!', 'danlib_font_18', 100, 200, Color(255, 255, 255), 0, 0)
     --      end
     --  end
-
-    -- DanLib.Hook:Add('HUDPaint', 'DrawScrollingTextExample', DrawScrollingTextExample)
+    --  DanLib.Hook:Add('HUDPaint', 'DrawScrollingTextExample', DrawScrollingTextExample)
     function DUtils:DrawScrollingText(scr, text, font, x, y, color, ax, ay)
         ax = ax or 0
         ay = ay or 0
@@ -1903,27 +2083,28 @@ do
         end
 
         -- Validate the scrolling text entry
-        if (not DanLib.ScrollingText[scr]) then
+        local entry = DanLib.ScrollingText[scr]
+        if (not entry) then
             return
         end
 
-        local nowText = DanLib.ScrollingText[scr]['text']
-        local w, h = self:GetTextSize(nowText, font)
-
         -- Draw the current text
-        _SimpleText(nowText, font, x, y, color, ax, ay)
+        _SimpleText(entry.text, font, x, y, color, ax, ay)
 
-        -- Update the text if the time has come to scroll the next character
-        if (DanLib.ScrollingText[scr].next <= _SysTime() and DanLib.ScrollingText[scr]['count'] < #text) then
-            DanLib.ScrollingText[scr].next = _SysTime() + 0.05
-            DanLib.ScrollingText[scr]['text'] = DanLib.ScrollingText[scr]['text'] .. text:sub(DanLib.ScrollingText[scr]['count'] + 1, DanLib.ScrollingText[scr]['count'] + 1)
-            DanLib.ScrollingText[scr]['count'] = DanLib.ScrollingText[scr]['count'] + 1
-        end
-
-        -- Cleanup if the text has finished scrolling
-        if (DanLib.ScrollingText[scr]['count'] >= #text) then
+        -- Keep the completed text visible for this draw before cleaning it up.
+        local textLength = #text
+        if (entry.count >= textLength) then
             DanLib.ScrollingText[scr] = nil
             return -1
+        end
+
+        -- Update the text if the time has come to scroll the next character
+        local now = _SysTime()
+        if (entry.next <= now) then
+            local nextIndex = entry.count + 1
+            entry.text = entry.text .. text:sub(nextIndex, nextIndex)
+            entry.count = nextIndex
+            entry.next = now + 0.05
         end
 
         return scr
@@ -1959,30 +2140,41 @@ do
     -- @param roundTopRight: Round the top right corner.
     -- @param roundBottomLeft: Rounding of the bottom left corner.
     -- @param roundBottomRight: Rounding of the bottom right corner.
-    local function drawRoundedMask(cornerRadius, x, y, w, h, draw_func, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight)
+    local function drawRoundedMask(cornerRadius, x, y, w, h, draw_func, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight, alphaMultiplier)
+        local oldAlphaMultiplier = _GetAlphaMultiplier()
+        if (alphaMultiplier == nil) then
+            alphaMultiplier = oldAlphaMultiplier
+        end
+        alphaMultiplier = _Clamp(alphaMultiplier, 0, 1)
+        _SetAlphaMultiplier(1)
+
         if (not renderTarget) then
-            renderTarget = getRenderTargetEx('DDI_ROUNDEDBOX', ScrW(), ScrH(), RT_SIZE_FULL_FRAME_BUFFER, MATERIAL_RT_DEPTH_NONE, 2, CREATERENDERTARGETFLAGS_UNFILTERABLE_OK, IMAGE_FORMAT_RGBA8888)
+            renderTarget = _GetRenderTargetEx('DDI_ROUNDEDBOX', ScrW(), ScrH(), RT_SIZE_FULL_FRAME_BUFFER, MATERIAL_RT_DEPTH_NONE, 2, CREATERENDERTARGETFLAGS_UNFILTERABLE_OK, IMAGE_FORMAT_RGBA8888)
         end
 
-        pushRenderTarget(renderTarget)
-        overrideAlphaWriteEnable(true, true)
-        rclear(0, 0, 0, 0)
+        _renderPushRenderTarget(renderTarget)
+        _renderOverrideAlphaWriteEnable(true, true)
+        _renderClear(0, 0, 0, 0)
 
         draw_func()
 
-        overrideBlendFunc(true, BLEND_ZERO, BLEND_SRC_ALPHA, BLEND_DST_ALPHA, BLEND_ZERO)
+        _renderOverrideBlendFunc(true, BLEND_ZERO, BLEND_SRC_ALPHA, BLEND_DST_ALPHA, BLEND_ZERO)
         _RoundedBoxEx(cornerRadius, x, y, w, h, whiteColor, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight)
-        overrideBlendFunc(false)
-        overrideAlphaWriteEnable(false)
-        popRenderTarget()
+        _renderOverrideBlendFunc(false)
+        _renderOverrideAlphaWriteEnable(false)
+        _renderPopRenderTarget()
 
+        _SetAlphaMultiplier(1)
         MaskMaterial:SetTexture('$basetexture', renderTarget)
+        MaskMaterial:SetFloat('$alpha', alphaMultiplier)
 
         _NoTexture()
-        draw_color(255, 255, 255, 255)
-        set_material(MaskMaterial)
-        rmaterial(MaskMaterial)
-        drawScreenQuad()
+        _SetDrawColor(255, 255, 255, 255)
+        _SetMaterial(MaskMaterial)
+        _renderSetMaterial(MaskMaterial)
+        _renderDrawScreenQuad()
+        MaskMaterial:SetFloat('$alpha', 1)
+        _SetAlphaMultiplier(oldAlphaMultiplier)
     end
 
     --- Draws a rounded mask with equal corners.
@@ -1992,8 +2184,9 @@ do
     -- @param w: Width of the mask.
     -- @param h: Height of the mask.
     -- @param dFunc: Function to draw the contents of the mask.
-    function DUtils:DrawRoundedMask(cornerRadius, x, y, w, h, dFunc)
-        drawRoundedMask(cornerRadius, x, y, w, h, dFunc, true, true, true, true)
+    -- @param alphaMultiplier: Optional opacity multiplier for the composed mask.
+    function DUtils:DrawRoundedMask(cornerRadius, x, y, w, h, dFunc, alphaMultiplier)
+        drawRoundedMask(cornerRadius, x, y, w, h, dFunc, true, true, true, true, alphaMultiplier)
     end
 
     --- Draws a rounded mask with custom corners.
@@ -2007,43 +2200,54 @@ do
     -- @param roundTopRight: Round the top right corner.
     -- @param roundBottomLeft: Rounding of the bottom left corner.
     -- @param roundBottomRight: Rounding of the bottom right corner.
-    function DUtils:DrawRoundedExMask(cornerRadius, x, y, w, h, dFunc, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight)
-        drawRoundedMask(cornerRadius, x, y, w, h, dFunc, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight)
-    end
-end
-
-do
-    -- Draws an outlined rounded rectangle.
-    function DUtils:DrawOutlinedRoundedRect(r, x, y, w, h, thickness, color)
-        
+    -- @param alphaMultiplier: Optional opacity multiplier for the composed mask.
+    function DUtils:DrawRoundedExMask(cornerRadius, x, y, w, h, dFunc, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight, alphaMultiplier)
+        drawRoundedMask(cornerRadius, x, y, w, h, dFunc, roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight, alphaMultiplier)
     end
 end
 
 -- Function for drawing a square with an icon
-function DUtils:DrawSquareWithIcon(x, y, color, size, iconMaterial, roundness)
+-- @param x, y: Coordinates (panel-local if `panel` is passed, screen-space otherwise)
+-- @param color: Background color
+-- @param size: Square size
+-- @param iconMaterial: Icon (string path or Material)
+-- @param roundness: Corner radius (0 or nil = plain rectangle, no outline)
+-- @param panel: Optional panel — if provided, coordinates are panel-local and
+--               the outline is drawn via panel:DrawOutlinedRoundedRect (respects parent clipping).
+-- @param outlineColor: Optional outline color (defaults to DBase:Theme('frame'))
+function DUtils:DrawSquareWithIcon(x, y, color, size, iconMaterial, roundness, panel, outlineColor)
     x = x or 0
     y = y or 0
     color = color or self:UiColor(0, 0, 0, 100)
     size = size or 24
-    iconMaterial = iconMaterial or _material('error')
+    iconMaterial = iconMaterial or _Material('error')
 
-    if (roundness && roundness > 0) then
+    local hasPanel = (panel and IsValid(panel))
+
+    -- Draw background (in local coords for panel, screen coords otherwise)
+    if (roundness and roundness > 0) then
         _RoundedBox(roundness, x, y, size, size, color)
-        -- self:DrawOutlinedRoundedRect(roundness, x, y, size, size, 4, base:Theme('frame'))
     else
-        -- If no radius is specified, just draw a rectangle
         self:DrawRect(x, y, size, size, color)
     end
 
-    -- Calculating the size of the icon
-    local iconSize = size * 0.5 -- The size of the icon will be half the size of the square
-    local iconX = x + (size - iconSize) / 2 -- Centre the icon at X
-    local iconY = y + (size - iconSize) / 2 -- Centre the icon in Y
+    -- Draw outline ONLY when panel is provided.
+    if (roundness and roundness > 0 and hasPanel) then
+        panel:DrawOutlinedRoundedRect(x, y, size, size, roundness, 1, outlineColor or DBase:Theme('frame'))
+    end
+
+    -- Calculate the icon size and round it to avoid sub-pixel shifting
+    -- (Using a slightly larger 0.65 ratio looks visually better centered)
+    local iconSize = _Round(size * 0.65)
+    local iconX = x + _Round((size - iconSize) * 0.5)
+    local iconY = y + _Round((size - iconSize) * 0.5)
+
+    local iconColor = DBase:Theme('mat')
 
     if _isstring(iconMaterial) then
-        self:DrawIcon(iconX, iconY, iconSize, iconSize, iconMaterial, DBase:Theme('mat'))
+        self:DrawIcon(iconX, iconY, iconSize, iconSize, iconMaterial, iconColor)
     else
-        self:DrawMaterial(iconX, iconY, iconSize, iconSize, DBase:Theme('mat'), iconMaterial)
+        self:DrawMaterial(iconX, iconY, iconSize, iconSize, iconColor, iconMaterial)
     end
 end
 
@@ -2065,6 +2269,5 @@ function DBase:PlaySound(soundName)
 
     -- Play the sound
     surface.PlaySound(soundPath)
-
     return true -- Indicate successful playback
 end

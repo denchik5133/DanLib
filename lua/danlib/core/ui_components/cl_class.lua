@@ -2,27 +2,22 @@
  *   @addon         DanLib
  *   @component     UI Class
  *   @license       MIT License
- *   @version       1.0.6
+ *   @version       1.0.7
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
 
-DanLib.UI = DanLib.UI or {}
+DanLib.UI = DanLib.UI or { }
 local UI = DanLib.UI
 
 local math = math
@@ -150,9 +145,9 @@ function UI:SetScale(w, h)
 end
 
 --- Checks if the given object is a valid panel.
--- @param parent: The object to check for validity.
+-- @param parent Panel: The object to check for validity.
 -- @return boolean: True if the object is a valid panel, false otherwise.
-function UI:valid(parent)
+function UI:Valid(parent)
     if (not parent or _type(parent) ~= 'Panel') then
         return false
     end
@@ -160,91 +155,14 @@ function UI:valid(parent)
     if (not _IsValid(parent)) then
         return false
     end
+
     return true
 end
 
-
--- Meta Function to Register Classes
-local MetaUI = DanLib.MetaPanel
-
---- Checks if the given object is a valid panel.
+--- Legacy alias for UI:Valid().
+-- @deprecated Use UI:Valid() instead. This method will be removed in a future version.
+-- @param parent Panel: The object to check for validity.
 -- @return boolean: True if the object is a valid panel, false otherwise.
-function MetaUI:Valid()
-    if (not self or _type(self) ~= 'Panel') then
-        return false
-    end
-
-    if (not _IsValid(self)) then
-        return false
-    end
-    return true
-end
-
---- Calculates the position (x, y) for a specified parent panel based on the desired position string or integer.
--- @param parent The parent panel for which the position is calculated.
--- @param pos: The desired position (string or number, e.g., 'TOP', 'CENTER', etc.).
--- @param pad: The padding value (optional, defaults to 0).
--- @return number, number:The calculated x and y coordinates.
-function MetaUI:GetPosition(pos, pad)
-	-- check > valid parent
-    if (not self:Valid()) then
-        return 0, 0
-    end
-
-	-- validate > vars
-    pos = _isnumber(pos) and pos or _isstring(pos) and pos or 5
-    pad = _isnumber(pad) and pad or 0
-
-    -- define > vars
-    local parent_w, parent_h = self:GetSize()
-    local x, y  = 0, 0
-
-    if (pos == 'TOP' or pos == 8) then -- top
-        x, y = _ScrW() / 2 - parent_w / 2, pad
-    elseif (pos == 'TOP_RIGHT' or pos == 9) then -- top-right
-        x, y = _ScrW() - parent_w - 20, pad
-    elseif (pos == 'RIGHT' or pos == 6) then -- right
-        x, y = _ScrW() - parent_w - pad, ((_ScrH() / 2) - (parent_h / 2))
-    elseif (pos == 'BOTTOM_RIGHT' or pos == 3) then -- bottom-right
-        x, y = _ScrW() - parent_w - pad, _ScrH() - parent_h - pad
-    elseif (pos == 'BOTTOM' or pos == 2) then -- bottom
-        x, y = _ScrW() / 2 - parent_w / 2, _ScrH() - parent_h - pad
-    elseif(pos == 'BOTTOM_LEFT' or pos == 1) then -- bottom-left
-        x, y = pad, _ScrH() - parent_h - pad
-    elseif (pos == 'LEFT' or pos == 4) then -- left
-        x, y = pad, ((_ScrH() / 2) - (parent_h / 2))
-    elseif (pos == 'TOP_LEF' or pos == 7) then -- top-left
-        x, y = pad, pad
-    elseif (pos == 'CENTER' or pos == 5) then -- center
-        x, y  = ((_ScrW() / 2) - (parent_w / 2)), ((_ScrH() / 2) - (parent_h / 2))
-    end
-
-    return x, y
-end
-
---- Makes the parent panel appear on the screen with a fading effect.
--- @param pos: The desired position for the panel (string or number, optional, defaults to 'CENTER').
--- @param time: The duration of the fade effect (optional, defaults to 0.3 seconds).
--- @param func: The callback function to be executed after the fade effect completes (optional).
--- @return nil
-function MetaUI:ApplyAppear(pos, time, func)
-    if (not self:Valid()) then
-        return
-    end
-
-    local pad = 20
-    pos = (_isnumber(pos) and pos or _isstring(pos) and pos) or 5
-    time = (_isnumber(time) and time) or 0.3
-
-    -- default size
-    local x, y = self:GetPosition(pos, pad)
-    self:SetAlpha(0)
-    self:SetPos(x, y)
-    self:AlphaTo(255, time or 0, 0, function()
-        if isfunction(func) then
-            func()
-        else
-            return
-        end
-    end)
+function UI:valid(parent)
+    return self:Valid(parent)
 end

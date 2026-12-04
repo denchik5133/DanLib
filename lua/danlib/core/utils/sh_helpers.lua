@@ -1,21 +1,18 @@
 /***
  *   @addon         DanLib
- *   @component     Formatting
+ *   @component     Helpers
  *   @license       MIT License
- *   @version       1.6.0
+ *   @version       1.6.2
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
@@ -82,6 +79,13 @@ do
             return
         end
 
+        local function formatTimeUnit(value, unit)
+            return DBase:L('#time.format.unit', {
+                value = _floor(value),
+                unit = DBase:L(unit)
+            })
+        end
+
         local seconds = time % 60
         time = _floor(time / 60)
 
@@ -96,35 +100,35 @@ do
 
         if short then
             if (weeks > 0) then
-                return _format('%iw', weeks)
+                return formatTimeUnit(weeks, '#time.format.week')
             end
 
             if (days > 0) then
-                return _format('%id', days)
+                return formatTimeUnit(days, '#time.format.day')
             end
 
             if (hours > 0) then
-                return _format('%ih', hours)
+                return formatTimeUnit(hours, '#time.format.hour')
             end
 
             if (minutes > 0) then
-                return _format('%im', minutes)
+                return formatTimeUnit(minutes, '#time.format.minute')
             end
             
-            return _format('%is', seconds)
+            return formatTimeUnit(seconds, '#time.format.second')
         end
 
         if (weeks > 0) then
-            return _format('%iw %id %ih %im %is', weeks, days, hours, minutes, seconds)
+            return _format('%s %s %s %s %s', formatTimeUnit(weeks, '#time.format.week'), formatTimeUnit(days, '#time.format.day'), formatTimeUnit(hours, '#time.format.hour'), formatTimeUnit(minutes, '#time.format.minute'), formatTimeUnit(seconds, '#time.format.second'))
         elseif (days > 0) then
-            return _format('%id %ih %im %is', days, hours, minutes, seconds)
+            return _format('%s %s %s %s', formatTimeUnit(days, '#time.format.day'), formatTimeUnit(hours, '#time.format.hour'), formatTimeUnit(minutes, '#time.format.minute'), formatTimeUnit(seconds, '#time.format.second'))
         elseif (hours > 0) then
-            return _format('%ih %im %is', hours, minutes, seconds)
+            return _format('%s %s %s', formatTimeUnit(hours, '#time.format.hour'), formatTimeUnit(minutes, '#time.format.minute'), formatTimeUnit(seconds, '#time.format.second'))
         elseif (minutes > 0) then
-            return _format('%im %is', minutes, seconds)
+            return _format('%s %s', formatTimeUnit(minutes, '#time.format.minute'), formatTimeUnit(seconds, '#time.format.second'))
         end
 
-        return _format('%is', seconds)
+        return formatTimeUnit(seconds, '#time.format.second')
     end
 
     --- Converts seconds to a more convenient unit of time.
@@ -173,12 +177,18 @@ do
         for i, period in _ipairs(periods) do
             if (diff < period[1]) then
                 local count = _floor(diff)
-                return _format('%d %s ago', count, count == 1 and period[2] or period[3])
+                local lastTwo = count % 100
+                local lastDigit = count % 10
+                local form = (lastDigit == 1 and lastTwo ~= 11) and 'one' or ((lastDigit >= 2 and lastDigit <= 4 and (lastTwo < 12 or lastTwo > 14)) and 'few' or 'many')
+                local unit = DBase:L('#time.' .. period[2] .. '.' .. form)
+                return DBase:L('#time.ago', {
+                    time = _format('%d %s', count, unit)
+                })
             end
             diff = diff / period[1]
         end
 
-        return 'a few years ago'
+        return DBase:L('#time.ago', { time = DBase:L('#time.year.many') })
     end
 end
 
@@ -195,67 +205,11 @@ function DBase:UrlEncode(str)
     end
 end
 
--- Helper function to create a deep copy of a table
-function DBase:FullCopy(tab)
-    if (not tab) then
-        return nil
-    end
-
-    local res = { }
-    for k, v in _pairs(tab) do
-        if (_type(v) == 'table') then
-            res[k] = table.FullCopy(v)
-        elseif (_type(v) == 'Vector') then
-            res[k] = Vector(v.x, v.y, v.z)
-        elseif (_type(v) == 'Angle') then
-            res[k] = Angle(v.p, v.y, v.r)
-        else
-            res[k] = v
-        end
-    end
-    return res
-end
-
 --- Removes spaces at the beginning and end of the string.
 -- @param str string: Input string from which to remove spaces.
 -- @return string: String with no spaces at the beginning and end.
 function DBase:TrimWhitespace(str)
     return str:match('^%s*(.-)%s*$')
-end
-
---- Gets the translated string via the Google Translate API.
--- @param lang: The language code for the target translation (default is 'en').
--- @param inputString: String to translate (defaults to an empty string).
--- @param callback: Function to be called with the translation result.
---                  It will receive either a translated string or an error message.
-function DBase:GetTranslatedString(lang, inputString, callback)
-    -- Set default values for the parameters
-    lang = lang or 'en'
-    inputString = inputString or ''
-
-    -- Immediately return the original string if the language is English or the input string is empty
-    if (lang == 'en' or inputString == '') then
-        callback(inputString)
-        return
-    end
-
-    -- Prepare URL for API request
-    -- Use URL encoding for the input string
-    local urlFetch = _format('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=%s&dt=t&q=%s', lang, self:UrlEncode(inputString))
-
-    -- Getting a transfer from the API
-    DHTTP:Fetch(urlFetch, function(responseBody, responseLen, headers, successCode)
-        -- Парсим JSON-ответParsing JSON response
-        local jsonTable = DanLib.NetworkUtil:JSONToTable(responseBody)
-        -- Check if the answer contains valid translation data
-        if (jsonTable and jsonTable[1] and jsonTable[1][1] and jsonTable[1][1][1]) then
-            callback(jsonTable[1][1][1]) -- Callback with translated string
-        else
-            callback(false, 'INVALID TABLE') -- Return an error if the answer is invalid
-        end
-    end, function(errorMsg)
-        callback(false, errorMsg) -- Return an error message if the request failed
-    end)
 end
 
 --- Creates a simple timer that calls the given function after the specified time.
@@ -403,13 +357,13 @@ do
         -- Use pcall for error handling
         local success, err = _pcall(function()
             -- Use Fetch with callback
-            DanLib.HTTP:Fetch(url, function(response, length, headers, code)
+            DHTTP:Fetch(url, function(response, length, headers, code)
                 if (code ~= 200) then
                     return
                 end
 
                 if response then
-                    result = DanLib.NetworkUtil:JSONToTable(response)
+                    result = DNetworkUtil:JSONToTable(response)
                     if callback then
                         callback(result)
                     end -- Calling a callback with a result
@@ -503,51 +457,5 @@ function DBase:FormatNumber(num)
         return _format('%.1fк', num / 1000) -- Format for thousands
     else
         return _tostring(num) -- Return as string if less than 1000
-    end
-end
-
---- Function for processing bindings input
--- @param input (string|number): The key input, either as a string (key name) or a number (index).
--- @param bannedKeys (table): A table containing keys that are banned from being used.
--- @return (string|number): Returns the key name if valid, the index as a string, or 'NONE' if invalid or banned.
-function DBase:ProcessBind(input, bannedKeys)
-    -- Guard: nil means no key bound; return 0 (KEY_NONE) immediately.
-    if (input == nil) then
-        return 0
-    end
-
-    -- Validate input types
-    if (_type(input) ~= 'string' and _type(input) ~= 'number') then
-        _error('Invalid input type: expected string or number')
-    end
-
-    if (bannedKeys and _type(bannedKeys) ~= 'table') then
-        _error('Invalid bannedKeys type: expected table')
-    end
-
-    -- Check if input is a number
-    local index = _tonumber(input)
-    if index then
-        -- If input is a number, check that the index is correct
-        if (index >= 0 and index < #DanLib.KEY_BINDS) then
-            local keyName = DanLib.KEY_BINDS[index] -- Get the key name (indexes start from 0)
-            if (bannedKeys and DTable:HasValue(bannedKeys, keyName)) then
-                return 'NONE' -- Return 'NONE' if the key is banned
-            end
-            return keyName
-        else
-            return 'NONE' -- Return 'NONE' if the index is out of bounds
-        end
-    else
-        -- If input is a string (key name), look for an exact match
-        for i, key in _ipairs(DanLib.KEY_BINDS) do
-            if (key == input) then
-                if (bannedKeys and DTable:HasValue(bannedKeys, key)) then
-                    return 'NONE' -- Return 'NONE' if the key is banned
-                end
-                return _tostring(i) -- Return key number (indexes start from 0)
-            end
-        end
-        return 'NONE' -- Return 'NONE' if no match found
     end
 end

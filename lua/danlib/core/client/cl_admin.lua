@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Enhanced client config system with staged changes, batch operations
@@ -19,11 +19,6 @@
  *                  - Batch saves (save all at once)
  *                  - Effective value lookup (staged + current)
  *                  - Change tracking and discard
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -36,6 +31,8 @@ local DNet = DanLib.Net
 local _pairs = pairs
 local _print = print
 local _rawget = rawget
+local _tonumber = tonumber
+local _tostring = tostring
 local _LocalPlayer = LocalPlayer
 local _strFormat = string.format
 
@@ -63,7 +60,7 @@ end
 
 --- Read configuration table from network
 -- @return (number, number): moduleCount, variableCount
-local function ReadConfigTable()
+local function _ReadConfigTable()
     local variableCount = 0
     local moduleCount = DNet:UInt(8)
 
@@ -132,10 +129,10 @@ DNet:On('DanLib:SendConfig', function()
         __index = function(_, moduleID)
             local meta = DanLib.ConfigMeta[moduleID]
             if (not meta) then
-                local wk = 'mod:' .. tostring(moduleID)
+                local wk = 'mod:' .. _tostring(moduleID)
                 if (not _warnedCfg[wk]) then
                     _warnedCfg[wk] = true
-                    _cfgWarn('Access to unregistered module "' .. tostring(moduleID) .. '" — returning nil-proxy.')
+                    _cfgWarn('Access to unregistered module "' .. _tostring(moduleID) .. '" — returning nil-proxy.')
                 end
                 return setmetatable({ }, {
                     __index = function()
@@ -152,19 +149,39 @@ DNet:On('DanLib:SendConfig', function()
             })
         end
     })
-    local moduleCount, variableCount = ReadConfigTable()
+    local moduleCount, variableCount = _ReadConfigTable()
     
     _debugLog('INFO', _strFormat('Received initial config: %d modules, %d variables', moduleCount, variableCount))
     DHook:Run('DanLib:HooksConfigUpdated')
 end)
 
 --- Handle config updates from server
+DNet:On('DanLib:SendAdminConfig', function()
+    if (not DBase.HasPermission(_LocalPlayer(), 'EditSettings') and not DBase.HasPermission(_LocalPlayer(), 'AdminPages')) then
+        return
+    end
+
+    local moduleCount, variableCount = _ReadConfigTable()
+    _debugLog('INFO', _strFormat('Received privileged config: %d modules, %d variables', moduleCount, variableCount))
+    DHook:Run('DanLib:HooksConfigUpdated')
+end)
+
+DNet:On('DanLib:SendAdminConfigUpdate', function()
+    if (not DBase.HasPermission(_LocalPlayer(), 'EditSettings') and not DBase.HasPermission(_LocalPlayer(), 'AdminPages')) then
+        return
+    end
+
+    local moduleCount, variableCount = _ReadConfigTable()
+    _debugLog('INFO', _strFormat('Received privileged config update: %d modules, %d variables', moduleCount, variableCount))
+    DHook:Run('DanLib:HooksConfigUpdated')
+end)
+
 DNet:On('DanLib:SendConfigUpdate', function()
     if (not DBase.HasPermission(_LocalPlayer(), 'EditSettings')) then
         return
     end
 
-    local moduleCount, variableCount = ReadConfigTable()
+    local moduleCount, variableCount = _ReadConfigTable()
     
     -- Check if we should skip the hook (for welcome tutorial)
     if DanLib._SkipNextConfigHook then
@@ -266,6 +283,7 @@ function DBase:DiscardConfigChanges()
     if DanLib.ChangedConfig then
         local count = DTable:Count(DanLib.ChangedConfig)
         DanLib.ChangedConfig = nil
+        DHook:Run('DanLib.ConfigSaved')
         DBase:PrintType('Info', 'Discarded ' .. count .. ' staged change(s)')
         return true
     end
@@ -411,40 +429,23 @@ end
 
 -- NOTIFICATION HANDLERS
 DNet:On('DanLib:ScreenNotification', function()
-    DBase:ScreenNotification(DNet:Str(), DNet:Str(), DNet:Str(), DNet:Str(), DNet:Str(), DNet:Str())
+    local title = DNet:Str()
+    local text = DNet:Str()
+    local icon = DNet:Str()
+    local duration = _tonumber(DNet:Str()) or 5
+
+    DBase:ScreenNotification(title, text, icon, duration)
 end)
 
 DNet:On('DanLib:SidePopupNotification', function()
-    DBase:SidePopupNotification(DNet:Str(), DNet:Str(), tonumber(DNet:Str()) or 5)
+    DBase:SidePopupNotification(DNet:Str(), DNet:Str(), _tonumber(DNet:Str()) or 5)
 end)
 
 -- CHAT MESSAGE HANDLER
-local MESSAGE = DanLib.BaseConfig.ChatType or { }
 DNet:On('DanLib:Message', function()
-    local msgType = DNet:Int(8) or -1
+    -- Keep reading the message type to preserve the existing network protocol.
+    -- ChatType prefixes are no longer used; only the supplied message is printed.
+    DNet:Int(8)
     local args = DNet:Tbl()
-
-    local toPrint = { }
-    local messageColor, messageText
-
-    if (msgType == MESSAGE.MESSAGES_TYPE.SUCCESS) then
-        messageColor = MESSAGE.SUCCESS_COLOR
-        messageText = MESSAGE.SUCCESS_MSG
-    elseif (msgType == MESSAGE.MESSAGES_TYPE.WARNING) then
-        messageColor = MESSAGE.WARNING_COLOR
-        messageText = MESSAGE.WARNING_MSG
-    elseif (msgType == MESSAGE.MESSAGES_TYPE.ERROR) then
-        messageColor = MESSAGE.ERROR_COLOR
-        messageText = MESSAGE.ERROR_MSG
-    end
-
-    if (messageColor and messageText) then
-        DTable:Add(toPrint, messageColor)
-        DTable:Add(toPrint, DBase:L(messageText))
-        DTable:Add(toPrint, Color(255, 255, 255))
-        DTable:Add(toPrint, ' ')
-    end
-
-    table.Add(toPrint, args)
-    chat.AddText(unpack(toPrint))
+    chat.AddText(unpack(args))
 end)

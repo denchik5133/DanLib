@@ -2,13 +2,13 @@
  *   @addon         DanLib
  *   @component     Message Formatting & Utilities
  *   @license       MIT License
- *   @version       1.8.1
+ *   @version       1.9.0
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Advanced message formatting with optimized color tag parsing and player
@@ -22,11 +22,8 @@
  *                  - Distance-based broadcasting
  *
  *   @usage         
- *                  DBase:SendMessage(ply, TYPE_INFO, '{color:Gold}Reward:{/color:} +500$')
- *                  DBase:SendMessageDistance(ply, TYPE_WARNING, 500, '{color:Red}Alert!')
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/DanLib
+ *                  DBase:SendMessage(pPlayer, TYPE_INFO, '{color:Gold}Reward:{/color:} +500$')
+ *                  DBase:SendMessageDistance(pPlayer, TYPE_WARNING, 500, '{color:Red}Alert!')
  */
 
 
@@ -38,13 +35,15 @@ local DPlayerUtil = DanLib.PlayerUtil
 
 local _type = type
 local _unpack = unpack
+local _select = select
 local _IsValid = IsValid
 local _ipairs = ipairs
+local _pairs = pairs
 local _sub = string.sub
 local _find = string.find
 local _Trim = string.Trim
 local _match = string.match
-local _gmatch = string.gmatch
+local _lower = string.lower
 local _tonumber = tonumber
 local _format = string.format
 
@@ -61,7 +60,6 @@ local maxCacheSize = 50
 -- @return Color: Cached or newly created Color object
 local function getCachedColor(r, g, b, a)
     local key = _format('%d,%d,%d,%d', r, g, b, a or 255)
-    
     if (not colorCache[key]) then
         -- Limit cache size to prevent memory bloat
         if (cacheSize >= maxCacheSize) then
@@ -72,8 +70,72 @@ local function getCachedColor(r, g, b, a)
         colorCache[key] = Color(r, g, b, a or 255)
         cacheSize = cacheSize + 1
     end
-    
     return colorCache[key]
+end
+
+local defaultMessageColor = getCachedColor(255, 255, 255, 255)
+local themeNameCache = { }
+local cachedThemeTable
+
+-- Finds a theme colour without requiring the caller to match its exact casing.
+local function getThemeColor(name, theme)
+    local color = theme[name]
+    if color then
+        return color
+    end
+
+    if (theme ~= cachedThemeTable) then
+        themeNameCache = { }
+        cachedThemeTable = theme
+    end
+
+    local normalizedName = _lower(name)
+    local cachedName = themeNameCache[normalizedName]
+    if cachedName then
+        return theme[cachedName]
+    end
+
+    for themeName, themeColor in _pairs(theme) do
+        if (_type(themeName) == 'string' and _lower(themeName) == normalizedName) then
+            themeNameCache[normalizedName] = themeName
+            return themeColor
+        end
+    end
+end
+
+-- Parses a colour tag and returns its colour, or nil when it is not valid.
+local function parseMessageColorTag(tag, theme)
+    tag = _Trim(tag)
+    local normalizedTag = _lower(tag)
+
+    if (normalizedTag == '/color' or normalizedTag == '/color:') then
+        return defaultMessageColor
+    end
+
+    local tagName, value = _match(tag, '^([%a_]+)%s*:%s*(.-)%s*$')
+    if (not tagName or _lower(tagName) ~= 'color') then
+        return nil
+    end
+
+    value = _Trim(value)
+    if (value == '') then
+        return nil
+    end
+
+    local themeColor = getThemeColor(value, theme)
+    if (themeColor) then
+        return themeColor
+    end
+
+    -- Only accept complete RGB/RGBA values; malformed tags remain visible as text.
+    local red, green, blue, alpha = _match(value, '^%s*(%d+)%s*[%s,]%s*(%d+)%s*[%s,]%s*(%d+)%s*[%s,]%s*(%d+)%s*$')
+    if (not red) then
+        red, green, blue = _match(value, '^%s*(%d+)%s*[%s,]%s*(%d+)%s*[%s,]%s*(%d+)%s*$')
+    end
+
+    if (red) then
+        return getCachedColor(_tonumber(red), _tonumber(green), _tonumber(blue), alpha and _tonumber(alpha) or nil)
+    end
 end
 
 --- Formats message arguments with support for colour tags.
@@ -82,86 +144,60 @@ end
 -- {color: 255, 165, 0, 255} - RGBA with spaces
 -- {color:255,165,0} - RGB (alpha = 255)
 -- {color: 255, 165, 0} - RGB with spaces
--- {color:Blue} - Color name from DanLib.Config.Theme
--- {/color:} - Reset to default color
+-- {color:blue} or {color:Blue} - Colour name from DanLib.Config.Theme
+-- {/color} or {/color:} - Reset to default colour (both forms supported)
 --
 -- @param ...: Arbitrary number of message arguments (strings, Color objects, tables)
 -- @return table: Formatted arguments with text and color objects
 local function gormatMessageArgs(...)
     local formattedArgs = { }
-    local defaultColor = getCachedColor(255, 255, 255, 255)
-    local currentColor = defaultColor
-    local themeCache = DanLib.Config.Theme
-    
-    for _, message in _ipairs({ ... }) do
-        if (_type(message) == 'string') then
-            local pos = 1
-            local len = #message
-            
-            while pos <= len do
-                local tagStart = _find(message, '{', pos, true)
-                
-                if (not tagStart) then
-                    -- No more tags, add rest of string
-                    DTable:Add(formattedArgs, _sub(message, pos))
-                    break
+    local themeCache = DanLib.Config.Theme or { }
+    local argumentCount = _select('#', ...)
+
+    for argumentIndex = 1, argumentCount do
+        local message = _select(argumentIndex, ...)
+        local messageType = _type(message)
+
+        if (messageType == 'string') then
+            local tagStart = _find(message, '{', 1, true)
+            if (not tagStart) then
+                if (message ~= '') then
+                    formattedArgs[#formattedArgs + 1] = message
                 end
-                
-                -- Add text before tag
-                if (tagStart > pos) then
-                    DTable:Add(formattedArgs, _sub(message, pos, tagStart - 1))
-                end
-                
-                local tagEnd = _find(message, '}', tagStart, true)
-                if (not tagEnd) then
-                    -- Malformed tag, add rest as text
-                    DTable:Add(formattedArgs, _sub(message, tagStart))
-                    break
-                end
-                
-                local tag = _sub(message, tagStart + 1, tagEnd - 1)
-                
-                -- Check tag type
-                if (tag == '/color:') then
-                    -- Closing tag: reset to default color
-                    currentColor = defaultColor
-                    DTable:Add(formattedArgs, currentColor)
-                elseif (_sub(tag, 1, 6) == 'color:') then
-                    -- Opening tag: parse color
-                    local content = _Trim(_sub(tag, 7))
-                    
-                    -- Check if it's a color name (letters and underscores only)
-                    if _match(content, '^%a[%a_]*$') then
-                        local themeColor = themeCache[content]
-                        if themeColor then
-                            currentColor = themeColor
-                            DTable:Add(formattedArgs, currentColor)
-                        end
-                    else
-                        -- Parse RGB/RGBA numbers
-                        local nums = { }
-                        for num in _gmatch(content, '%d+') do
-                            nums[#nums + 1] = _tonumber(num)
-                        end
-                        
-                        if (#nums >= 3) then
-                            currentColor = getCachedColor(nums[1], nums[2], nums[3], nums[4])
-                            DTable:Add(formattedArgs, currentColor)
-                        end
+            else
+                local textStart = 1
+
+                while (tagStart) do
+                    local tagEnd = _find(message, '}', tagStart + 1, true)
+                    if (not tagEnd) then
+                        break
                     end
+
+                    local color = parseMessageColorTag(_sub(message, tagStart + 1, tagEnd - 1), themeCache)
+                    if (color) then
+                        if (tagStart > textStart) then
+                            formattedArgs[#formattedArgs + 1] = _sub(message, textStart, tagStart - 1)
+                        end
+
+                        formattedArgs[#formattedArgs + 1] = color
+                        textStart = tagEnd + 1
+                    end
+
+                    tagStart = _find(message, '{', tagEnd + 1, true)
                 end
-                
-                pos = tagEnd + 1
+
+                if (textStart <= #message) then
+                    formattedArgs[#formattedArgs + 1] = _sub(message, textStart)
+                end
             end
-        elseif (_type(message) == 'userdata' and message:IsColor()) then
+        elseif (messageType == 'userdata' and message.IsColor and message:IsColor()) then
             -- Color object passed directly
-            currentColor = message
-            DTable:Add(formattedArgs, currentColor)
-        elseif (_type(message) == 'table') then
+            formattedArgs[#formattedArgs + 1] = message
+        elseif (messageType == 'table') then
             -- Table passed directly
-            DTable:Add(formattedArgs, message)
+            formattedArgs[#formattedArgs + 1] = message
         else
-            DBase:PrintError('A string, colour or table is expected, received: ' .. type(message))
+            DBase:PrintError('A string, colour or table is expected, received: ' .. messageType)
         end
     end
 
@@ -213,11 +249,4 @@ function DBase:SendMessageDistance(pPlayer, type, distance, ...)
             end
         end
     end
-end
-
---- Checks if the player has administrator access.
--- @param pPlayer (Player): The player for whom you want to check access
--- @return boolean: true if the player is a super administrator, otherwise false
-function DBase:HasAdminAccess(pPlayer)
-    return _IsValid(pPlayer) and pPlayer:IsSuperAdmin() or false
 end

@@ -2,13 +2,13 @@
  *   @addon         DanLib
  *   @component     Custom Panel Extensions
  *   @license       MIT License
- *   @version       1.0.8
+ *   @version       1.1.1
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Custom panel utility extensions for DanLib with advanced visual effects,
@@ -30,9 +30,6 @@
  *                  - Panel docking utilities (Pin, PinMargin)
  *                  - Transition system for smooth property animations
  *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
  *   @notes         All methods support dynamic property updates via Think event.
  *                  Color properties (TextColor, HoverColor, BackgroundColor, etc.) can be
  *                  modified in real-time and will be reflected immediately in rendering.
@@ -41,178 +38,118 @@
 
 
 local DBase = DanLib.Func
-local DTable = DanLib.Table
+local DUtils = DanLib.Utils
+local _Material = Material
+local _gmatch = string.gmatch
+local _PlaySound = surface.PlaySound
+local _GetAlphaMultiplier = surface.GetAlphaMultiplier
+local _SetAlphaMultiplier = surface.SetAlphaMultiplier
+local _DrawTexturedRect = surface.DrawTexturedRect
+local _DrawTexturedRectUV = surface.DrawTexturedRectUV
+local _DrawTexturedRectRotated = surface.DrawTexturedRectRotated
+local _renderClearStencil = render.ClearStencil
+local _renderSetStencilEnable = render.SetStencilEnable
+local _renderSetStencilWriteMask = render.SetStencilWriteMask
+local _renderSetStencilTestMask = render.SetStencilTestMask
+local _renderSetStencilFailOperation = render.SetStencilFailOperation
+local _renderSetStencilPassOperation = render.SetStencilPassOperation
+local _renderSetStencilZFailOperation = render.SetStencilZFailOperation
+local _renderSetStencilCompareFunction = render.SetStencilCompareFunction
+local _renderSetStencilReferenceValue = render.SetStencilReferenceValue
+local _renderUpdateScreenEffectTexture = render.UpdateScreenEffectTexture
+local _NoTexture = draw.NoTexture
+local _RoundedBox = draw.RoundedBox
+local _RoundedBoxEx = draw.RoundedBoxEx
+local _SimpleText = draw.SimpleText
+local _DrawText = draw.DrawText
+local _vguiCreate = vgui.Create
+local _rad = math.rad
+local _cos = math.cos
+local _sin = math.sin
+local _Round = math.Round
+local _floor = math.floor
+local _max = math.max
+local _min = math.min
+local _CurTime = CurTime
+local _ScrW = ScrW
+local _ScrH = ScrH
+local _Color = Color
+local _utf8len = utf8.len
+local _utf8sub = utf8.sub
+local _Lerp = Lerp
+local _type = type
+local _pairs = pairs
+local _assert = assert
+local _IsValid = IsValid
+local _tostring = tostring
+local _tonumber = tonumber
+local _FrameTime = FrameTime
+local _IsMouseDown = input.IsMouseDown
 
-local material = Material
-local surface = surface
-local draw_material = surface.SetMaterial
-local draw_color = surface.SetDrawColor
-local draw_poly = surface.DrawPoly
-local draw_rect = surface.DrawRect
-local draw_textured_rect = surface.DrawTexturedRect
-local draw_textured_rect_rotated = surface.DrawTexturedRectRotated
-local draw_textured_rect_uv = surface.DrawTexturedRectUV
+-- Constants
+local screenBlur = _Material('pp/blurscreen')
+local gradientLeft = _Material('vgui/gradient-l')
+local gradientUp = _Material('vgui/gradient-u')
+local gradientRight = _Material('vgui/gradient-r')
+local gradientDown = _Material('vgui/gradient-d')
 
-local draw = draw
-local no_texture = draw.NoTexture
-local rounded_box = draw.RoundedBox
-local rounded_box_ex = draw.RoundedBoxEx
-local simple_text = draw.SimpleText
-local draw_text = draw.DrawText
+local _MOUSE_LEFT = MOUSE_LEFT
+local _MOUSE_RIGHT = MOUSE_RIGHT
+local _TEXT_ALIGN_TOP = TEXT_ALIGN_TOP
+local _TEXT_ALIGN_LEFT = TEXT_ALIGN_LEFT
+local _TEXT_ALIGN_RIGHT = TEXT_ALIGN_RIGHT
+local _TEXT_ALIGN_BOTTOM = TEXT_ALIGN_BOTTOM
+local _TEXT_ALIGN_CENTER = TEXT_ALIGN_CENTER
 
-local table = table
-local insert = table.insert
-
-local render = render
-local render_clear_stencil = render.ClearStencil
-local render_set_stencil_enable = render.SetStencilEnable
-local render_set_stencil_write_mask = render.SetStencilWriteMask
-local render_set_stencil_test_mask = render.SetStencilTestMask
-local render_set_stencil_fail_operation = render.SetStencilFailOperation
-local render_set_stencil_pass_operation = render.SetStencilPassOperation
-local render_set_stencil_z_fail_operation = render.SetStencilZFailOperation
-local render_set_stencil_compare_function = render.SetStencilCompareFunction
-local render_set_stencil_reference_value = render.SetStencilReferenceValue
-local render_update_screen_effect_texture = render.UpdateScreenEffectTexture
-
-local vgui_create = vgui.Create
-local surface_play_sound = surface.PlaySound
-
-local math = math
-local rad = math.rad
-local cos = math.cos
-local sin = math.sin
-local round = math.Round
-local max = math.max
-
-local color = Color
-local color_alpha = ColorAlpha
-local lerp = Lerp
-local frame_time = FrameTime
-
-local ScrW = ScrW
-local ScrH = ScrH
-
-local IsMouseDown = input.IsMouseDown
-
---- Constants
-local screenBlur = material('pp/blurscreen')
-local gradientLeft = material('vgui/gradient-l')
-local gradientUp = material('vgui/gradient-u')
-local gradientRight = material('vgui/gradient-r')
-local gradientDown = material('vgui/gradient-d')
-
-local MOUSE_LEFT = MOUSE_LEFT
-local MOUSE_RIGHT = MOUSE_RIGHT
-
---- Draws a circle on the screen.
--- @param sx: The X-coordinate of the centre of the circle.
--- @param sy: The Y-coordinate of the center of the circle.
--- @param radius: The radius of the circle.
--- @param seg: The number of segments to draw the circle. The default value is 30.
--- @param color: The colour of the circle. The default colour is white.
--- @param angle: The angle of rotation of the circle in radians. The default value is 0.
--- @return: Table with the coordinates of the vertices of the circle.
-local function draw_circle(sx, sy, radius, seg, color, angle)
-    -- Set the default colour
-    color = color or color_white
-    -- Set the default number of segments
-    seg = seg or 30
-
-    local cir = {}
-    -- Angle in radians
-    local ang = -rad(angle or 0)
-    local c = cos(ang)
-    local s = sin(ang)
-
-    -- Circle vertex generation
-    for i = 0, 360, 360 / seg do
-        local radd = rad(i)
-        local x = cos(radd)
-        local y = sin(radd)
-
-        local tempx = x * radius * c - y * radius * s + sx
-        y = x * radius * s + y * radius * c + sy
-        x = tempx
-
-        -- u or v -- Placeholder for texture coordinates
-        cir[#cir + 1] = {
-            x = x,
-            y = y,
-            u = 0,
-            v = 0
-        }
-    end
-
-    -- Checking that the circle contains at least one vertex
-    if (#cir > 0) then -- (cir and #cir > 0)
-        -- Turning off the texture for rendering
-        no_texture()
-        -- Set the colour for rendering
-        draw_color(color)
-        -- Drawing a circle
-        draw_poly(cir)
-    end
-
-    return cir  -- Return the table with the vertices of the circle
-end
-
---- Function for drawing a rectangle with rounded corners
-local function draw_rounded_rect(w, h)
-    -- Draw a rounded rectangle
-    local poly = {}
-
-    local x = w / 2
-    local y = h / 2
-    local radius = h / 1.5
-    local vertices = 90
-
-    insert(poly, {
-        x = x,
-        y = y
-    })
-
-    for i = 0, vertices do
-        local a = rad((i / vertices) * -360) + 90
-        insert(poly, {
-            x = x + sin(a) * radius,
-            y = y + cos(a) * radius
-        })
-    end
-
-    local a = rad(0)
-    insert(poly, {
-        x = x + sin(a) * radius,
-        y = y + cos(a) * radius
-    })
-
-    return poly
-end
-
-
---- Utility Functions
-DanLib.CustomUtils = DanLib.CustomUtils or {}
-local CustomUtils = {}
+-- Utility Functions
+DanLib.CustomUtils = DanLib.CustomUtils or { }
+local DCustomUtils = DanLib.CustomUtils
+local circleUnitCache = { }
+local circlePointCache = { }
+local arcPointCache = { }
 
 --- Draws a filled circle at the specified coordinates.
 -- @param cx: The x-coordinate of the center of the circle.
 -- @param cy: The y-coordinate of the center of the circle.
 -- @param radius: The radius of the circle.
--- @param color: The color of the circle.
-CustomUtils.DrawFilledCircle = function(cx, cy, radius, color)
-    local points = {}
-
-    for angle = 0, 360 do
-        local rad = rad(angle)
-        points[#points + 1] = {
-            x = cx + cos(rad) * radius,
-            y = cy + sin(rad) * radius
-        }
+-- @param fillColor: Optional color; when omitted, the current draw color is preserved.
+-- @param segments: Number of polygon segments (defaults to 64).
+DCustomUtils.DrawFilledCircle = function(cx, cy, radius, fillColor, segments)
+    if (_type(cx) ~= 'number' or _type(cy) ~= 'number' or _type(radius) ~= 'number' or radius <= 0) then
+        return false
     end
 
-    -- draw_color(color)
-    no_texture()
-    draw_poly(points)
+    segments = _floor(_tonumber(segments) or 64)
+    segments = _min(_max(segments, 3), 256)
+
+    local unitPoints = circleUnitCache[segments]
+    if (not unitPoints) then
+        unitPoints = { }
+        for i = 1, segments do
+            local angle = ((i - 1) / segments) * math.pi * 2
+            unitPoints[i] = {
+                x = _cos(angle),
+                y = _sin(angle)
+            }
+        end
+        circleUnitCache[segments] = unitPoints
+        circlePointCache[segments] = { }
+    end
+
+    local points = circlePointCache[segments]
+    for i = 1, segments do
+        local unitPoint = unitPoints[i]
+        local point = points[i]
+        if (not point) then
+            point = { }
+            points[i] = point
+        end
+        point.x = cx + unitPoint.x * radius
+        point.y = cy + unitPoint.y * radius
+    end
+
+    DUtils:DrawPoly(points, fillColor)
+    return true
 end
 
 --- Draws an arc segment.
@@ -223,26 +160,40 @@ end
 -- @param radius: The radius of the arc.
 -- @param color: The color of the arc.
 -- @param segments: The number of segments to use for drawing the arc.
-CustomUtils.DrawArcSegment = function(cx, cy, startAngle, sweepAngle, radius, color, segments)
-    segments = segments or 80
-    local points = {}
-
-    insert(points, {
-        x = cx,
-        y = cy
-    })
-
-    for i = 0, segments do
-        local angle = rad(startAngle + (i / segments) * sweepAngle)
-        insert(points, {
-            x = cx + cos(angle) * radius,
-            y = cy + sin(angle) * radius
-        })
+DCustomUtils.DrawArcSegment = function(cx, cy, startAngle, sweepAngle, radius, color, segments)
+    if (_type(cx) ~= 'number' or _type(cy) ~= 'number' or _type(startAngle) ~= 'number' or _type(sweepAngle) ~= 'number' or _type(radius) ~= 'number' or radius <= 0) then
+        return false
     end
 
-    draw_color(color)
-    no_texture()
-    draw_poly(points)
+    segments = _min(_max(_floor(_tonumber(segments) or 64), 1), 256)
+    local points = arcPointCache[segments]
+    if (not points) then
+        points = { }
+        arcPointCache[segments] = points
+    end
+
+    local center = points[1]
+    if (not center) then
+        center = { }
+        points[1] = center
+    end
+    center.x = cx
+    center.y = cy
+
+    for i = 0, segments do
+        local angle = _rad(startAngle + (i / segments) * sweepAngle)
+        local pointIndex = i + 2
+        local point = points[pointIndex]
+        if (not point) then
+            point = { }
+            points[pointIndex] = point
+        end
+        point.x = cx + _cos(angle) * radius
+        point.y = cy + _sin(angle) * radius
+    end
+
+    DUtils:DrawPoly(points, color)
+    return true
 end
 
 --- Performs linear interpolation between two colors.
@@ -250,76 +201,169 @@ end
 -- @param startColor: The starting color.
 -- @param endColor: The ending color.
 -- @return The interpolated color.
-CustomUtils.ColorLerp = function(fraction, startColor, endColor)
-    return color(lerp(fraction, startColor.r, endColor.r), lerp(fraction, startColor.g, endColor.g), lerp(fraction, startColor.b, endColor.b), lerp(fraction, startColor.a, endColor.a))
+DCustomUtils.ColorLerp = function(fraction, startColor, endColor)
+    return _Color(_Lerp(fraction, startColor.r, endColor.r), _Lerp(fraction, startColor.g, endColor.g), _Lerp(fraction, startColor.b, endColor.b), _Lerp(fraction, startColor.a, endColor.a))
 end
 
 --- Checks if the panel is currently hovered.
 -- @param panel: The panel to check.
 -- @return True if the panel is hovered, false otherwise.
-CustomUtils.IsHovered = function(panel)
-    return panel:IsHovered()
+DCustomUtils.IsHovered = function(panel)
+    return _IsValid(panel) and panel:IsHovered() or false
 end
 
 --- Checks if the panel or any of its children are currently hovered.
 -- @param panel: The panel to check.
 -- @return True if the panel or its children are hovered, false otherwise.
-CustomUtils.IsHoveredOrChild = function(panel)
-    return panel:IsHovered() or panel:IsChildHovered()
+DCustomUtils.IsHoveredOrChild = function(panel)
+    return _IsValid(panel) and (panel:IsHovered() or panel:IsChildHovered()) or false
 end
 
 
---- Panel Class Functions
-local panelClasses = {}
+-- Panel Class Functions
+local panelClasses = { }
+
+local function _resolvePanelValue(value, panel)
+    if (_type(value) == 'function') then
+        return value(panel)
+    end
+
+    return value
+end
+
+local function _normalizeTextPadding(padding)
+    if (_type(padding) == 'number') then
+        return padding, padding, padding, padding
+    end
+
+    if (_type(padding) == 'table') then
+        return padding.left or padding[1] or 0, padding.top or padding[2] or padding.left or padding[1] or 0, padding.right or padding[3] or padding.left or padding[1] or 0, padding.bottom or padding[4] or padding.top or padding[2] or padding.left or padding[1] or 0
+    end
+
+    return 0, 0, 0, 0
+end
+
+local function _updateColorAlpha(targetColor, sourceColor, alpha)
+    if (not targetColor) then
+        return _Color(sourceColor.r, sourceColor.g, sourceColor.b, alpha)
+    end
+
+    targetColor.r = sourceColor.r
+    targetColor.g = sourceColor.g
+    targetColor.b = sourceColor.b
+    targetColor.a = alpha
+    return targetColor
+end
+
+local function _getTextLineCount(text)
+    local lineCount = 1
+    for _ in _gmatch(text or '', '\n') do
+        lineCount = lineCount + 1
+    end
+    return lineCount
+end
+
+local textLineHeightCache = { }
+local function _getTextBlockHeight(text, font)
+    local lineHeight = textLineHeightCache[font]
+    if (not lineHeight) then
+        local height = DUtils:TextSize('Ag', font).h
+        lineHeight = height
+        textLineHeightCache[font] = lineHeight
+    end
+    return lineHeight * _getTextLineCount(text)
+end
+
+local function _truncateText(text, font, maxWidth)
+    if (not maxWidth or maxWidth <= 0) then
+        return text
+    end
+
+    if (DUtils:GetTextSize(text, font) <= maxWidth) then
+        return text
+    end
+
+    local ellipsis = '...'
+    local characterCount = _utf8len and _utf8sub and _utf8len(text)
+    local useUtf8 = characterCount ~= nil
+    characterCount = characterCount or #text
+
+    local low, high = 0, characterCount
+    while (low < high) do
+        local middle = _floor((low + high + 1) * 0.5)
+        local prefix = useUtf8 and _utf8sub(text, 1, middle) or text:sub(1, middle)
+        if (DUtils:GetTextSize(prefix .. ellipsis, font) <= maxWidth) then
+            low = middle
+        else
+            high = middle - 1
+        end
+    end
+
+    local truncatedText = useUtf8 and _utf8sub(text, 1, low) or text:sub(1, low)
+    return truncatedText .. ellipsis
+end
 
 --- Extends the panel with new functionalities for events.
 -- @param panel: The panel to extend.
 -- @param eventName: The name of the event to hook into.
 -- @param callback: The callback function to run when the event is triggered.
 function panelClasses:ApplyEvent(eventName, callback)
-    -- Set the default value for eventName if it is not specified
-    eventName = eventName or 'Paint' -- If eventName is not set, we use 'Paint'
+    if (_type(callback) ~= 'function') then
+        return self
+    end
+
+    eventName = eventName or 'Paint'
     local originalEvent = self[eventName]
 
     self[eventName] = function(sl, ...)
-        if originalEvent then
-            originalEvent(sl, ...)
+        local result
+        if (_type(originalEvent) == 'function') then
+            result = originalEvent(sl, ...)
         end
         callback(sl, ...)
+        return result
     end
+
+    return self
 end
 
 --- Sets a transition for a specified property of the panel.
 -- @param propertyName: The name of the property to transition.
 -- @param speed: The speed of the transition.
 -- @param targetFunc: The function that determines the target value.
-function panelClasses:SetTransition(propertyName, speed, targetFunc)
+function panelClasses:ApplyTransition(propertyName, speed, targetFunc)
     self[propertyName] = 0
+    speed = _max(_tonumber(speed) or 8, 0)
+
     self:ApplyEvent('Think', function(sl)
-        sl[propertyName] = lerp(frame_time() * speed, sl[propertyName], (targetFunc or sl.TransitionFunc)(sl) and 1 or 0)
+        local transitionFunc = targetFunc or sl.TransitionFunc
+        local target = transitionFunc and transitionFunc(sl)
+        local fraction = _min(_max(_FrameTime() * speed, 0), 1)
+        sl[propertyName] = _Lerp(fraction, sl[propertyName] or 0, target and 1 or 0)
     end)
+
+    return self
 end
 
 --- Applies a fade effect on hover to the panel with dynamic color support
 -- @param color (Color): The color to fade to
 -- @param speed (number): The speed of the fade transition
 -- @param radius (number): The corner radius for rounded boxes
-function panelClasses:ApplyFadeHover(color, speed, radius)
-    self.color = color or color(255, 255, 255, 30)
-    self.HoverColor = color
+function panelClasses:ApplyFadeHover(hoverColor, speed, radius)
+    hoverColor = hoverColor or _Color(255, 255, 255, 30)
+    self.HoverColor = hoverColor
     self.HoverRadius = radius
-    self:SetTransition('HoverFade', speed or 8, CustomUtils.IsHovered)
+    self:ApplyTransition('HoverFade', speed or 8, DCustomUtils.IsHovered)
     
     self:ApplyEvent(nil, function(sl, w, h)
-        local currentHoverColor = sl.HoverColor or self.color
+        local currentHoverColor = sl.HoverColor or hoverColor
         local currentRadius = sl.HoverRadius or radius
-        local fadeColor = color_alpha(currentHoverColor, currentHoverColor.a * sl.HoverFade)
+        sl.HoverFadeColor = _updateColorAlpha(sl.HoverFadeColor, currentHoverColor, currentHoverColor.a * sl.HoverFade)
         
-        if currentRadius and currentRadius > 0 then
-            rounded_box(currentRadius, 0, 0, w, h, fadeColor)
+        if (currentRadius and currentRadius > 0) then
+            _RoundedBox(currentRadius, 0, 0, w, h, sl.HoverFadeColor)
         else
-            draw_color(fadeColor)
-            draw_rect(0, 0, w, h)
+            DUtils:DrawRect(0, 0, w, h, sl.HoverFadeColor)
         end
     end)
     
@@ -332,16 +376,14 @@ end
 function panelClasses:ApplyBlur(intensity, depth)
     intensity = intensity or 1
     depth = depth or 1
-    local sw, sh = ScrW(), ScrH()
+    local sw, sh = _ScrW(), _ScrH()
     self:ApplyEvent(nil, function(sl, w, h)
         local x, y = sl:LocalToScreen(0, 0)
-        draw_color(255, 255, 255)
-        draw_material(screenBlur)
         for i = 1, depth do
             screenBlur:SetFloat('$blur', (i / depth) * intensity)
             screenBlur:Recompute()
-            render_update_screen_effect_texture()
-            draw_textured_rect(-x, -y, sw, sh)
+            _renderUpdateScreenEffectTexture()
+            DUtils:DrawMaterial(-x, -y, sw, sh, nil, screenBlur)
         end
     end)
     
@@ -352,15 +394,14 @@ end
 -- @param color (Color): The background color
 -- @param radius (number): The corner radius
 -- @param rounding (table): Custom rounding for corners {topLeft, topRight, bottomLeft, bottomRight}
-function panelClasses:ApplyBackground(color, radius, rounding)
-    color = color or color(10, 10, 10, 100)
-    self.BackgroundColor = color
+function panelClasses:ApplyBackground(backgroundColor, radius, rounding)
+    backgroundColor = backgroundColor or _Color(10, 10, 10, 100)
+    self.BackgroundColor = backgroundColor
     self.BackgroundRadius = radius or 0
     self.BackgroundRounding = rounding
     
     self:ApplyEvent(nil, function(sl, w, h)
-        local currentBgColor = sl.BackgroundColor or color
-        
+        local currentBgColor = sl.BackgroundColor or backgroundColor
         if (currentBgColor.a == 0) then
             return
         end
@@ -369,12 +410,11 @@ function panelClasses:ApplyBackground(color, radius, rounding)
         local bgRadius = sl.BackgroundRadius
         
         if bgRounding then
-            rounded_box_ex(bgRadius, 0, 0, w, h, currentBgColor, bgRounding[1], bgRounding[2], bgRounding[3], bgRounding[4])
+            _RoundedBoxEx(bgRadius, 0, 0, w, h, currentBgColor, bgRounding[1], bgRounding[2], bgRounding[3], bgRounding[4])
         elseif (bgRadius > 0) then
-            rounded_box(bgRadius, 0, 0, w, h, currentBgColor)
+            _RoundedBox(bgRadius, 0, 0, w, h, currentBgColor)
         else
-            draw_color(currentBgColor)
-            draw_rect(0, 0, w, h)
+            DUtils:DrawRect(0, 0, w, h, currentBgColor)
         end
     end)
     
@@ -385,19 +425,17 @@ end
 -- @param color: The color of the bar
 -- @param height: The height of the bar (default is 2)
 -- @param speed: Transition speed (default 6)
-function panelClasses:ApplyBarHover(color, height, speed)
-    color = color or color(255, 255, 255, 255)
-    self.BarHoverColor = color
+function panelClasses:ApplyBarHover(barColor, height, speed)
+    barColor = barColor or _Color(255, 255, 255, 255)
+    self.BarHoverColor = barColor
     self.BarHoverHeight = height or 2
-    self:SetTransition('BarHover', speed or 6, CustomUtils.IsHovered)
+    self:ApplyTransition('BarHover', speed or 6, DCustomUtils.IsHovered)
     
     self:ApplyEvent('PaintOver', function(sl, w, h)
-        local currentColor = sl.BarHoverColor or color
-        local currentHeight = sl.BarHoverHeight or height
-        local bar = round(w * sl.BarHover)
-        
-        draw_color(currentColor)
-        draw_rect((w - bar) * 0.5, h - currentHeight, bar, currentHeight)
+        local currentColor = sl.BarHoverColor or barColor
+        local currentHeight = sl.BarHoverHeight or 2
+        local bar = _Round(w * sl.BarHover)
+        DUtils:DrawRect((w - bar) * 0.5, h - currentHeight, bar, currentHeight, currentColor)
     end)
     
     return self
@@ -408,41 +446,37 @@ end
 -- @param dir: Direction of the fill (default is BOTTOM)
 -- @param speed: Transition speed (default is 8)
 -- @param mat: Fill material (optional)
-function panelClasses:ApplyFillHover(color, dir, speed, mat)
-    color = color or color(255, 255, 255, 30)
-    self.FillHoverColor = color
+function panelClasses:ApplyFillHover(fillColor, dir, speed, mat)
+    fillColor = fillColor or _Color(255, 255, 255, 30)
+    self.FillHoverColor = fillColor
     self.FillHoverDir = dir or BOTTOM
     self.FillHoverMat = mat
-    self:SetTransition('FillHover', speed or 8, CustomUtils.IsHovered)
+    self:ApplyTransition('FillHover', speed or 8, DCustomUtils.IsHovered)
     
     self:ApplyEvent('PaintOver', function(sl, w, h)
-        local currentColor = sl.FillHoverColor or color
-        local currentDir = sl.FillHoverDir or dir
+        local currentColor = sl.FillHoverColor or fillColor
+        local currentDir = sl.FillHoverDir or BOTTOM
         local currentMat = sl.FillHoverMat
         local fill = sl.FillHover
-        
-        draw_color(currentColor)
-        
         local x, y, fw, fh
         if (currentDir == LEFT) then
-            fw = round(w * fill)
+            fw = _Round(w * fill)
             x, y, fh = 0, 0, h
         elseif (currentDir == TOP) then
-            fh = round(h * fill)
+            fh = _Round(h * fill)
             x, y, fw = 0, 0, w
         elseif (currentDir == RIGHT) then
-            fw = round(w * fill)
+            fw = _Round(w * fill)
             x, y, fh = w - fw, 0, h
         else -- BOTTOM
-            fh = round(h * fill)
+            fh = _Round(h * fill)
             x, y, fw = 0, h - fh, w
         end
         
         if currentMat then
-            draw_material(currentMat)
-            draw_textured_rect(x, y, fw, fh)
+            DUtils:DrawMaterial(x, y, fw, fh, currentColor, currentMat)
         else
-            draw_rect(x, y, fw, fh)
+            DUtils:DrawRect(x, y, fw, fh, currentColor)
         end
     end)
     
@@ -454,7 +488,7 @@ end
 -- @param speed (number): Speed of the ripple animation
 -- @param maxRadius (number): Maximum radius of the ripple
 function panelClasses:ApplyCircleEffect(color, speed, maxRadius)
-    color = color or Color(255, 255, 255, 100)
+    color = color or _Color(255, 255, 255, 100)
     self.CircleEffectColor = color
     self.CircleEffectSpeed = speed or 5
     self.CircleEffectMaxRadius = maxRadius
@@ -464,7 +498,7 @@ function panelClasses:ApplyCircleEffect(color, speed, maxRadius)
     self.CircleY = 0
     
     self:ApplyEvent('OnMousePressed', function(sl, keyCode)
-        if (keyCode == MOUSE_LEFT or keyCode == MOUSE_RIGHT) then
+        if (keyCode == _MOUSE_LEFT or keyCode == _MOUSE_RIGHT) then
             sl.CircleX, sl.CircleY = sl:CursorPos()
             sl.CircleRadius = 0
             sl.CircleAlpha = (sl.CircleEffectColor or color).a
@@ -477,18 +511,16 @@ function panelClasses:ApplyCircleEffect(color, speed, maxRadius)
         end
         
         local currentCircleColor = sl.CircleEffectColor or color
-        local currentSpeed = sl.CircleEffectSpeed or speed
-        local currentMaxRadius = sl.CircleEffectMaxRadius or max(w, h)
-        local ft = frame_time() * currentSpeed
+        local currentSpeed = sl.CircleEffectSpeed or 5
+        local currentMaxRadius = sl.CircleEffectMaxRadius or _max(w, h)
+        local ft = _FrameTime() * currentSpeed
         
-        draw_color(color_alpha(currentCircleColor, sl.CircleAlpha))
-        no_texture()
-        CustomUtils.DrawFilledCircle(sl.CircleX, sl.CircleY, sl.CircleRadius)
+        sl.CircleDrawColor = _updateColorAlpha(sl.CircleDrawColor, currentCircleColor, sl.CircleAlpha)
+        DCustomUtils.DrawFilledCircle(sl.CircleX, sl.CircleY, sl.CircleRadius, sl.CircleDrawColor)
+        sl.CircleRadius = _Lerp(ft, sl.CircleRadius, currentMaxRadius)
         
-        sl.CircleRadius = lerp(ft, sl.CircleRadius, currentMaxRadius)
-        
-        local isHolding = (IsMouseDown(MOUSE_LEFT) or IsMouseDown(MOUSE_RIGHT)) and sl:IsHovered()
-        sl.CircleAlpha = isHolding and max(sl.CircleAlpha, currentCircleColor.a * 0.5) or lerp(ft, sl.CircleAlpha, 0)
+        local isHolding = (_IsMouseDown(_MOUSE_LEFT) or _IsMouseDown(_MOUSE_RIGHT)) and sl:IsHovered()
+        sl.CircleAlpha = isHolding and _max(sl.CircleAlpha, currentCircleColor.a * 0.5) or _Lerp(ft, sl.CircleAlpha, 0)
     end)
     
     return self
@@ -524,17 +556,17 @@ function panelClasses:PinMargin(dock, marginLeft, marginTop, marginRight, margin
     return self
 end
 
---- Sets the panel width equal to the parent width or screen width
+-- Sets the panel width equal to the parent width or screen width
 function panelClasses:ApplyWide()
     local parent = self:GetParent()
-    self:SetWide(parent and parent:GetWide() or ScrW())
+    self:SetWide(parent and parent:GetWide() or _ScrW())
     return self
 end
 
---- Sets the panel height equal to the parent height or screen height
+-- Sets the panel height equal to the parent height or screen height
 function panelClasses:ApplyTall()
     local parent = self:GetParent()
-    self:SetTall(parent and parent:GetTall() or ScrH())
+    self:SetTall(parent and parent:GetTall() or _ScrH())
     return self
 end
 
@@ -544,18 +576,18 @@ end
 function panelClasses:ApplySound(pathHover, pathClick)
     if pathHover then
         self:ApplyEvent('OnCursorEntered', function()
-            surface_play_sound(pathHover)
+            _PlaySound(pathHover)
         end)
     end
 
     if pathClick then
         local lastClickTime = 0
         self:ApplyEvent('OnMouseReleased', function(sl, keyCode)
-            if (keyCode == MOUSE_LEFT or keyCode == MOUSE_RIGHT) then
-                local currentTime = CurTime()
+            if (keyCode == _MOUSE_LEFT or keyCode == _MOUSE_RIGHT) then
+                local currentTime = _CurTime()
                 -- Spam protection: minimum 0.1 seconds between clicks
                 if (currentTime - lastClickTime > 0.1) then
-                    surface_play_sound(pathClick)
+                    _PlaySound(pathClick)
                     lastClickTime = currentTime
                 end
             end
@@ -565,32 +597,220 @@ function panelClasses:ApplySound(pathHover, pathClick)
     return self
 end
 
---- Applies text to the panel with dynamic color support
--- @param text (string): The text to display
+--- Applies text to the panel with optional wrapping and dynamic values.
+-- @param text (string|function): The text to display
 -- @param font (string): The font to use
 -- @param x (number): X position of the text
 -- @param y (number): Y position of the text
--- @param color (Color): Default text color
+-- @param color (Color|function): Text color, or a function returning a Color
 -- @param xAlign (number): Horizontal text alignment
 -- @param yAlign (number): Vertical text alignment
-function panelClasses:ApplyText(text, font, x, y, color, xAlign, yAlign)
+-- @param maxWidth (number|table): Maximum text width. A number wraps by
+--        default; a table may contain { maxWidth = number, wrap = boolean,
+--        padding = number|table }.
+-- @param padding (number|table): Distance from the panel edge. A table may
+--        contain { left, top, right, bottom } or numeric indexes.
+function panelClasses:ApplyText(text, font, x, y, color, xAlign, yAlign, maxWidth, padding)
+    local options = _type(maxWidth) == 'table' and maxWidth or nil
+    if (options) then
+        maxWidth = options.maxWidth or options.width
+        padding = options.padding or options.margin
+    end
+
+    local paddingLeft, paddingTop, paddingRight, paddingBottom = _normalizeTextPadding(padding)
+
     self.Text = text
     self.TextFont = font or 'danlib_font_18'
     self.TextX = x
     self.TextY = y
     self.TextColor = color or DBase:Theme('text')
-    self.TextXAlign = xAlign or TEXT_ALIGN_CENTER
-    self.TextYAlign = yAlign or TEXT_ALIGN_CENTER
+    self.TextXAlign = xAlign or _TEXT_ALIGN_CENTER
+    self.TextYAlign = yAlign or _TEXT_ALIGN_CENTER
+    self.TextMaxWidth = maxWidth
+    if (options and options.wrap ~= nil) then
+        self.TextWrap = options.wrap
+    else
+        self.TextWrap = maxWidth ~= nil
+    end
+    self.TextPadding = {
+        left = paddingLeft,
+        top = paddingTop,
+        right = paddingRight,
+        bottom = paddingBottom
+    }
     
     self:ApplyEvent(nil, function(sl, w, h)
-        if (not sl.Text) then
+        local currentText = _resolvePanelValue(sl.Text, sl)
+        if (currentText == nil) then
             return
         end
-        
-        simple_text(sl.Text, sl.TextFont, sl.TextX or w * 0.5, sl.TextY or h * 0.5, sl.TextColor, sl.TextXAlign, sl.TextYAlign)
+
+        currentText = _tostring(currentText)
+        local currentFont = _resolvePanelValue(sl.TextFont, sl) or 'danlib_font_18'
+        local currentColor = _resolvePanelValue(sl.TextColor, sl) or DBase:Theme('text')
+        local currentXAlign = sl.TextXAlign or _TEXT_ALIGN_CENTER
+        local currentYAlign = sl.TextYAlign or _TEXT_ALIGN_CENTER
+        local currentPadding = sl.TextPadding or { }
+        local left = currentPadding.left or 0
+        local top = currentPadding.top or 0
+        local right = currentPadding.right or 0
+        local bottom = currentPadding.bottom or 0
+        local drawX = sl.TextX
+        local drawY = sl.TextY
+        local availableWidth = sl.TextMaxWidth
+
+        if (availableWidth == true) then
+            availableWidth = w - left - right
+        elseif (_type(availableWidth) == 'number') then
+            availableWidth = availableWidth - left - right
+        end
+
+        if (availableWidth and availableWidth > 0) then
+            if (sl.TextWrap) then
+                currentText = DUtils:TextWrap(currentText, currentFont, availableWidth)
+            else
+                currentText = _truncateText(currentText, currentFont, availableWidth)
+            end
+        end
+
+        if (not sl.TextMaxWidth and not left and not top and not right and not bottom) then
+            _SimpleText(currentText, currentFont, drawX or w * 0.5, drawY or h * 0.5, currentColor, currentXAlign, currentYAlign)
+            return
+        end
+
+        if (drawX == nil) then
+            if (currentXAlign == _TEXT_ALIGN_LEFT) then
+                drawX = left
+            elseif (currentXAlign == _TEXT_ALIGN_RIGHT) then
+                drawX = w - right
+            else
+                drawX = w * 0.5
+            end
+        elseif (currentXAlign == _TEXT_ALIGN_LEFT) then
+            drawX = drawX + left
+        elseif (currentXAlign == _TEXT_ALIGN_RIGHT) then
+            drawX = drawX - right
+        end
+
+        local textHeight = _getTextBlockHeight(currentText, currentFont)
+        if (drawY == nil) then
+            if (currentYAlign == _TEXT_ALIGN_TOP) then
+                drawY = top
+            elseif (currentYAlign == _TEXT_ALIGN_BOTTOM) then
+                drawY = h - bottom - textHeight
+            else
+                drawY = top + (h - top - bottom - textHeight) * 0.5
+            end
+        elseif (currentYAlign == _TEXT_ALIGN_CENTER) then
+            drawY = drawY - textHeight * 0.5
+        elseif (currentYAlign == _TEXT_ALIGN_BOTTOM) then
+            drawY = drawY - textHeight
+        end
+
+        _DrawText(currentText, currentFont, drawX, drawY, currentColor, currentXAlign)
     end)
     
     return self
+end
+
+--- Applies two vertically stacked texts to the panel.
+-- The argument order intentionally matches DUtils:DrawDualText.
+-- @param x (number): X position of both texts
+-- @param y (number): Center Y position of the text block
+-- @param topText (string|function): The upper text
+-- @param topFont (string): Font for the upper text
+-- @param topColor (Color|function): Color or function returning a Color
+-- @param bottomText (string|function): The lower text
+-- @param bottomFont (string): Font for the lower text
+-- @param bottomColor (Color|function): Color or function returning a Color
+-- @param alignment (number): Horizontal text alignment
+-- @param centerSpacing (number): Distance between the two texts
+-- @param maxWidth (number): Maximum width for each text
+-- @param padding (number|table): Distance from the panel edge
+function panelClasses:ApplyDualText(x, y, topText, topFont, topColor, bottomText, bottomFont, bottomColor, alignment, centerSpacing, maxWidth, padding)
+    local paddingLeft, _, paddingRight = _normalizeTextPadding(padding)
+
+    self.DualText = {
+        x = x,
+        y = y,
+        topText = topText,
+        topFont = topFont or 'danlib_font_20',
+        topColor = topColor or _Color(0, 127, 255, 255),
+        bottomText = bottomText,
+        bottomFont = bottomFont or 'danlib_font_18',
+        bottomColor = bottomColor or color_white,
+        alignment = alignment or _TEXT_ALIGN_LEFT,
+        centerSpacing = centerSpacing or 0,
+        maxWidth = maxWidth,
+        paddingLeft = paddingLeft,
+        paddingRight = paddingRight
+    }
+
+    self:ApplyEvent(nil, function(sl, w, h)
+        local dual = sl.DualText
+        local upperText = _tostring(_resolvePanelValue(dual.topText, sl) or '')
+        local lowerText = _tostring(_resolvePanelValue(dual.bottomText, sl) or '')
+        local upperFont = _resolvePanelValue(dual.topFont, sl) or 'danlib_font_20'
+        local lowerFont = _resolvePanelValue(dual.bottomFont, sl) or 'danlib_font_18'
+        local upperColor = _resolvePanelValue(dual.topColor, sl) or DBase:Theme('text')
+        local lowerColor = _resolvePanelValue(dual.bottomColor, sl) or color_white
+        local availableWidth = dual.maxWidth
+
+        if (availableWidth == true) then
+            availableWidth = w - dual.paddingLeft - dual.paddingRight
+        elseif (_type(availableWidth) == 'number') then
+            availableWidth = availableWidth - dual.paddingLeft - dual.paddingRight
+        end
+
+        if (availableWidth and availableWidth > 0) then
+            upperText = _truncateText(upperText, upperFont, availableWidth)
+            lowerText = _truncateText(lowerText, lowerFont, availableWidth)
+        end
+
+        local upperHeight = DUtils:TextSize(upperText, upperFont).h
+        local lowerHeight = DUtils:TextSize(lowerText, lowerFont).h
+        local totalHeight = upperHeight + lowerHeight + dual.centerSpacing
+        local drawX = dual.x
+        local drawY = dual.y
+
+        if (drawX == nil) then
+            if (dual.alignment == _TEXT_ALIGN_LEFT) then
+                drawX = dual.paddingLeft
+            elseif (dual.alignment == _TEXT_ALIGN_RIGHT) then
+                drawX = w - dual.paddingRight
+            else
+                drawX = w * 0.5
+            end
+        elseif (dual.alignment == _TEXT_ALIGN_LEFT) then
+            drawX = drawX + dual.paddingLeft
+        elseif (dual.alignment == _TEXT_ALIGN_RIGHT) then
+            drawX = drawX - dual.paddingRight
+        end
+
+        drawY = drawY or h * 0.5
+        local upperY = drawY - totalHeight * 0.5
+        local lowerY = upperY + upperHeight + dual.centerSpacing
+
+        _SimpleText(upperText, upperFont, drawX, upperY, upperColor, dual.alignment, _TEXT_ALIGN_TOP)
+        _SimpleText(lowerText, lowerFont, drawX, lowerY, lowerColor, dual.alignment, _TEXT_ALIGN_TOP)
+    end)
+
+    return self
+end
+
+-- PaintManual bypasses normal child traversal, so compose alpha from every ancestor.
+local function getEffectivePanelAlpha(panel)
+    local alpha = 255
+
+    while _IsValid(panel) do
+        alpha = alpha * panel:GetAlpha() / 255
+        if (alpha <= 0) then
+            return 0
+        end
+
+        panel = panel:GetParent()
+    end
+    return _Round(alpha)
 end
 
 --- Creates a panel with an avatar
@@ -601,7 +821,7 @@ function panelClasses:ApplyAvatar(rounded, cornerRadius, outlineColor)
     self.AvatarRounded = rounded or false
     self.AvatarCornerRadius = cornerRadius or 4
     self.AvatarOutlineColor = outlineColor or DanLib.Func:Theme('frame')
-    self.Avatar = vgui_create('AvatarImage', self)
+    self.Avatar = _vguiCreate('AvatarImage', self)
     self.Avatar:SetPaintedManually(true)
     self.PerformLayout = function(sl)
         sl.Avatar:SetSize(sl:GetSize())
@@ -614,31 +834,41 @@ function panelClasses:ApplyAvatar(rounded, cornerRadius, outlineColor)
         sl.Avatar:SetSteamID(id, size)
     end
     self.Paint = function(sl, w, h)
+        local avatar = sl.Avatar
+        if (not _IsValid(avatar)) then
+            return
+        end
+
+        local alphaMultiplier = getEffectivePanelAlpha(sl) / 255
+
         if sl.AvatarRounded then
-            render_clear_stencil()
-            render_set_stencil_enable(true)
-            render_set_stencil_write_mask(1)
-            render_set_stencil_test_mask(1)
-            render_set_stencil_fail_operation(STENCILOPERATION_REPLACE)
-            render_set_stencil_pass_operation(STENCILOPERATION_ZERO)
-            render_set_stencil_z_fail_operation(STENCILOPERATION_ZERO)
-            render_set_stencil_compare_function(STENCILCOMPARISONFUNCTION_NEVER)
-            render_set_stencil_reference_value(1)
-            CustomUtils.DrawFilledCircle(w * 0.5, h * 0.5, min(w, h) * 0.5)
-            render_set_stencil_fail_operation(STENCILOPERATION_ZERO)
-            render_set_stencil_pass_operation(STENCILOPERATION_REPLACE)
-            render_set_stencil_z_fail_operation(STENCILOPERATION_ZERO)
-            render_set_stencil_compare_function(STENCILCOMPARISONFUNCTION_EQUAL)
-            render_set_stencil_reference_value(1)
-            sl.Avatar:PaintManual()
-            render_set_stencil_enable(false)
-            render_clear_stencil()
+            _renderClearStencil()
+            _renderSetStencilEnable(true)
+            _renderSetStencilWriteMask(1)
+            _renderSetStencilTestMask(1)
+            _renderSetStencilFailOperation(STENCILOPERATION_REPLACE)
+            _renderSetStencilPassOperation(STENCILOPERATION_ZERO)
+            _renderSetStencilZFailOperation(STENCILOPERATION_ZERO)
+            _renderSetStencilCompareFunction(STENCILCOMPARISONFUNCTION_NEVER)
+            _renderSetStencilReferenceValue(1)
+            DCustomUtils.DrawFilledCircle(w * 0.5, h * 0.5, _min(w, h) * 0.5)
+            _renderSetStencilFailOperation(STENCILOPERATION_ZERO)
+            _renderSetStencilPassOperation(STENCILOPERATION_REPLACE)
+            _renderSetStencilZFailOperation(STENCILOPERATION_ZERO)
+            _renderSetStencilCompareFunction(STENCILCOMPARISONFUNCTION_EQUAL)
+            _renderSetStencilReferenceValue(1)
+            local oldAlphaMultiplier = _GetAlphaMultiplier()
+            _SetAlphaMultiplier(alphaMultiplier)
+            avatar:PaintManual()
+            _SetAlphaMultiplier(oldAlphaMultiplier)
+            _renderSetStencilEnable(false)
+            _renderClearStencil()
         else
             local radius = sl.AvatarCornerRadius
-            DanLib.Utils:DrawRoundedMask(radius, 0, 0, w, h, function()
-                rounded_box(radius, 0, 0, w, h, color(0, 0, 0, 150))
-                sl.Avatar:PaintManual()
-            end)
+            DUtils:DrawRoundedMask(radius, 0, 0, w, h, function()
+                _RoundedBox(radius, 0, 0, w, h, _Color(0, 0, 0, 150))
+                avatar:PaintManual()
+            end, alphaMultiplier)
         end
     end
     
@@ -648,12 +878,10 @@ end
 --- Applies the circle pattern to the panel
 -- @param color: Color of the circle
 function panelClasses:ApplyCircle(clr)
-    self.CircleColor = clr or Color(255, 255, 255, 255)
+    self.CircleColor = clr or _Color(255, 255, 255, 255)
     self:ApplyEvent(nil, function(sl, w, h)
-        draw_color(sl.CircleColor)
-        CustomUtils.DrawFilledCircle(w * 0.5, h * 0.5, min(w, h) * 0.5)
+        DCustomUtils.DrawFilledCircle(w * 0.5, h * 0.5, _min(w, h) * 0.5, sl.CircleColor)
     end)
-    
     return self
 end
 
@@ -663,11 +891,10 @@ end
 function panelClasses:ApplyRemove(target)
     target = target or self
     self:ApplyEvent('DoClick', function()
-        if IsValid(target) then
+        if _IsValid(target) then
             target:Remove()
         end
     end)
-
     return self
 end
 
@@ -676,10 +903,8 @@ end
 function panelClasses:ApplyAttenuation(duration, alpha)
     duration = duration or 0.2
     alpha = alpha or 255
-
     self:SetAlpha(0)
     self:AlphaTo(alpha, duration, 0)
-
     return self
 end
 
@@ -689,7 +914,6 @@ function panelClasses:ApplyHideBar()
     local vbar = self:GetVBar()
     vbar:SetWide(0)
     vbar:Hide()
-
     return self
 end
 
@@ -704,24 +928,28 @@ end
 -- @param func: Function to be used for transitions.
 function panelClasses:SetTransitionFunc(func)
     self.TransitionFunc = func
+    return self
 end
 
 --- Clears the transition function for the panel.
 -- Sets the transition function to nil, which disables transitions.
 function panelClasses:ClearTransitionFunc()
     self.TransitionFunc = nil
+    return self
 end
 
 --- Sets the function to add or overwrite.
 -- @param func: The function to be used to add or overwrite.
 function panelClasses:SetAppendOverwrite(func)
     self.AppendOverwrite = func
+    return self
 end
 
 --- Clears the add or overwrite function.
 -- Sets the add or overwrite function to nil.
 function panelClasses:ClearAppendOverwrite()
     self.AppendOverwrite = nil
+    return self
 end
 
 --- Configures the text field to be ready for editing.
@@ -737,39 +965,64 @@ end
 
 -- Meta Function to Register Classes
 local DMetaPanel = DanLib.MetaPanel
+
+local function callPanelClass(panel, className, ...)
+    local classFunc = panelClasses[className]
+    _assert(classFunc, '[Custom Utils]: Class ' .. _tostring(className) .. ' does not exist.')
+    local result = classFunc(panel, ...)
+    return result == nil and panel or result
+end
+
+--- Applies a CustomUtils class by name.
+-- @param className: Name of an entry in panelClasses.
+function DMetaPanel:Class(className, ...)
+    return callPanelClass(self, className, ...)
+end
+
+-- Kept for compatibility; CustomUtils methods are now shared on Panel.
 function DMetaPanel:CustomUtils()
-    self.Class = function(panel, className, ...)
-        local classFunc = panelClasses[className]
-        assert(classFunc, '[Custom Utils]: Class ' .. className .. ' does not exist.')
-        classFunc(panel, ...)
-        return panel
+    return self
+end
+
+local function makePanelClassMethod(classFunc)
+    return function(self, ...)
+        local result = classFunc(self, ...)
+        return result == nil and self or result
+    end
+end
+
+-- Install methods once on the shared Panel metatable. This keeps the native
+-- Panel:Add API untouched while making its returned panels CustomUtils-ready.
+for name, classFunc in _pairs(panelClasses) do
+    if (DMetaPanel[name] == nil) then
+        DMetaPanel[name] = makePanelClassMethod(classFunc)
+    end
+end
+
+--- Creates and extends a child panel with the native Panel:Add method.
+-- Usage: parent:ApplyAddCustom('DButton') or parent:Add('DButton'):ApplyBackground(...)
+function DMetaPanel:ApplyAddCustom(classname)
+    if (not _IsValid(self)) then
+        return nil
     end
 
-    for name, func in pairs(panelClasses) do
-        self[name] = function(self, ...)
-            return self:Class(name, ...)
-        end
+    local panel = self:Add(classname or 'EditablePanel')
+    if _IsValid(panel) then
+        panel:CustomUtils()
     end
-    return self
+    return panel
 end
 
 --- Creates a new panel with specified class.
 -- @param parent: The parent panel to attach the new panel to.
 -- @param classname: The name of the class to create (defaults to 'EditablePanel').
 -- @return The created panel item.
-function DanLib.CustomUtils.Create(parent, classname)
-    -- If parent is nil, return nil and do nothing
-    parent = parent or nil
+function DCustomUtils.Create(parent, classname)
+    parent = _IsValid(parent) and parent or nil
+    local panel = _vguiCreate(classname or 'EditablePanel', parent)
 
-    -- If classname is not specified, we use 'EditablePanel' by default
-    classname = classname or 'EditablePanel'
-
-    -- Creating a new panel element based on the specified class
-    local panel = vgui.Create(classname, parent)
-
-    -- Applying the CustomUtils method to the created panel
-    panel:CustomUtils()
-
-    -- Return the created panel item
+    if _IsValid(panel) then
+        panel:CustomUtils()
+    end
     return panel
 end

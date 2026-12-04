@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   This file is designed to facilitate gamemode management tasks, allowing for easy customization
@@ -52,9 +52,6 @@
  *                  -- To get the active gamemode
  *                  local activeGM = DanLib:GetActiveGamemode()
  *                  local balance = activeGM:GetMoney(player)
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         Ensure that gamemode IDs are unique to avoid conflicts. All gamemode files should be
  *                  placed in the specified gamemodes directory for proper loading.

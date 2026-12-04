@@ -2,20 +2,17 @@
  *   @addon         DanLib
  *   @component     Languages English
  *   @license       MIT License
- *   @version       1.6.5
+ *   @version       2.0.0
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
@@ -23,15 +20,27 @@
 
 
 local ENGLISH = {
+    -- Main pages and navigation
     ['#modules'] = 'Modules',
     ['#modules.description'] = 'Displays all active modules on the server.',
     ['#modules.version'] = 'Module version: {version}',
+    ['#modules.back'] = 'Back to modules',
 
     ['#settings'] = 'Settings',
     ['#settings.description'] = 'Available modules. Customize the configuration to your liking',
+    ['#settings.search.modules'] = 'Search modules and settings',
+    ['#settings.search.empty'] = 'No settings match your search',
+    ['#module.author'] = 'Author',
+    ['#module.steamid64'] = 'SteamID64',
+    ['#module.latest.version'] = 'Latest version',
+    ['#module.right.click.hint'] = 'Right-click this tab for module details.',
 
     ['#chat.commands'] = 'Chat Commands',
-    ['#chat.commands.description'] = 'Displays all chat commands registered by DanLib.',
+    ['#chat.commands.description'] = 'Browse commands available to you. Search by name or description.',
+    ['#command.access.public'] = 'Public',
+    ['#command.access.label'] = 'Required: {access}',
+    ['#command.none.available'] = 'No commands are available to your account.',
+    ['#command.search.empty'] = 'No available commands match your search.',
 
     ['#profile'] = 'Profile',
     ['#help'] = 'Help',
@@ -42,15 +51,171 @@ local ENGLISH = {
     ['#permission'] = 'Permission',
     ['#permission.description'] = 'List of CAMI rights that have been registered by the base or modules.',
 
+    -- Tutorial
     ['#tutorial'] = 'Tutorial',
-    ['#tutorial.description'] = '',
+    ['#tutorial.description'] = 'Learn the basics of DanLib and its main features.',
     ['#tutorial.reset'] = 'RESET TUTORIAL',
     ['#tutorial.reset.description'] = 'Do you really want to reset the tutorial and start over?',
+    ['#tutorial.skip'] = 'Skip',
+    ['#tutorial.skip.confirm.title'] = 'SKIP TUTORIAL?',
+    ['#tutorial.skip.confirm.description'] = 'Are you sure you want to skip the tutorial? It will be marked as completed, but you can restart it later from Help.',
     ['#tutorial.welcome'] = '{color: 220, 221, 225}Welcome{/color:} {color: 0, 151, 230}{player_name}{/color:}{color: 220, 221, 225}!{/color:}',
     ['#tutorial.welcome.page1'] = '{color: 0, 151, 230}What{/color:} {color: 220, 221, 225}is this?{/color:}',
     ['#tutorial.welcome.page2'] = '{color: 220, 221, 225}What are the{/color:} {color: 239, 211, 52}peculiarities{/color:}{color: 220, 221, 225}?{/color:}',
     ['#tutorial.welcome.page3'] = '{color: 220, 221, 225}How do I{/color:} {color: 154, 205, 50}open{/color:} {color: 220, 221, 225}the menu?{/color:}',
 
+    -- Interactive welcome wizard
+    ['#dashboard'] = 'Dashboard',
+    ['#welcome.button.skip'] = 'Skip Tutorial',
+    ['#welcome.button.start'] = "Let's Start",
+    ['#welcome.button.finish'] = 'Apply & Finish',
+    ['#welcome.progress'] = 'STEP {current} OF {total}',
+    ['#welcome.language.percent'] = '{language} — {percent}% translated',
+    ['#welcome.step1.title'] = 'Welcome, {color:255,165,0}{player_name}{/color}',
+    ['#welcome.step1.line1'] = 'Let’s set up the DanLib defaults for this server.',
+    ['#welcome.step1.line2'] = '{color:67,156,242}In this short guide{/color:}',
+    ['#welcome.step1.line3'] = '  • Choose the interface language and theme',
+    ['#welcome.step1.line4'] = '  • Confirm the gamemode integration',
+    ['#welcome.step1.line5'] = '  • Learn where to find settings and tools',
+    ['#welcome.step1.line6'] = 'Your selections stay in this guide until you choose “Apply & Finish”.',
+    ['#welcome.step1.line7'] = 'Use Back to review them, or Skip to close without saving.',
+    ['#welcome.step1.line8'] = '{color:113,128,147}About 3 minutes. You can change these options later in Settings.{/color:}',
+    ['#welcome.step2.title'] = 'About {color:76,175,80}DanLib{/color}',
+    ['#welcome.step2.line1'] = 'DanLib is maintained by DDI Scripts. Use the links below for project updates and support.',
+    ['#welcome.step2.line2'] = '{color:113,128,147}The version panel compares the installed build with a recently checked release.{/color:}',
+    ['#welcome.step2.line3'] = '{color:113,128,147}If the check is unavailable, the guide still works; you can check again later.{/color:}',
+    ['#welcome.step3.title'] = 'Set the interface {color:67,156,242}language{/color}',
+    ['#welcome.step3.line1'] = 'Choose the language used by DanLib menus and labels.',
+    ['#welcome.step3.line2'] = 'The percentage estimates translated entries; it is not a quality rating.',
+    ['#welcome.step3.line3'] = '{color:113,128,147}Your selection is saved with the other choices at the final step.{/color:}',
+    ['#welcome.step3.line4'] = '{color:113,128,147}You can change it later in Settings > DanLib Basic Library.{/color:}',
+    ['#welcome.step4.title'] = 'Choose a visual {color:67,156,242}theme{/color}',
+    ['#welcome.step4.line1'] = 'Pick the palette DanLib should use for its interface.',
+    ['#welcome.step4.line2'] = 'A theme controls the library’s backgrounds, text, accents, and controls.',
+    ['#welcome.step4.line3'] = '{color:113,128,147}This choice is saved at the final step and can be changed later in Settings.{/color:}',
+    ['#welcome.step5.title'] = 'Select the {color:255,165,0}gamemode integration{/color}',
+    ['#welcome.step5.line1'] = 'Choose the integration that matches the gamemode already running on this server.',
+    ['#welcome.step5.line2'] = 'DanLib uses this selection to connect its features to supported gamemode APIs.',
+    ['#welcome.step5.line3'] = 'It does not install or switch the server’s gamemode.',
+    ['#welcome.step5.line4'] = '{color:113,128,147}If you are unsure, keep the current selection. You can change it later in Settings.{/color:}',
+    ['#welcome.step6.title'] = 'Manage {color:76,175,80}access carefully{/color}',
+    ['#welcome.step6.line1'] = 'The Owner role can manage DanLib configuration and the features available to the server.',
+    ['#welcome.step6.line2'] = '{color:67,156,242}Use elevated access for{/color:}',
+    ['#welcome.step6.line3'] = '  • Enabling or disabling modules',
+    ['#welcome.step6.line4'] = '  • Changing shared library and add-on settings',
+    ['#welcome.step6.line5'] = '{color:67,156,242}For staff accounts{/color:}',
+    ['#welcome.step6.line6'] = '  • Grant only the permissions each role needs',
+    ['#welcome.step6.line7'] = '  • Review rank changes before assigning them',
+    ['#welcome.step6.line8'] = '{color:113,128,147}Keep Owner access limited to people you trust to administer the server.{/color:}',
+    ['#welcome.step7.title'] = 'Find your way around the {color:67,156,242}menu{/color}',
+    ['#welcome.step7.line1'] = 'The sidebar opens the pages registered on this server.',
+    ['#welcome.step7.line2'] = 'Visible pages can vary with installed add-ons and your permissions.',
+    ['#welcome.step7.dashboard'] = '{color:67,156,242}{label}{/color:} — Start with the server overview.',
+    ['#welcome.step7.commands'] = '{color:67,156,242}{label}{/color:} — Find registered chat commands.',
+    ['#welcome.step7.settings'] = '{color:67,156,242}{label}{/color:} — Configure DanLib and supported add-ons.',
+    ['#welcome.step7.help'] = '{color:67,156,242}{label}{/color:} — Open documentation and support links.',
+    ['#welcome.step8.title'] = 'A few useful {color:255,165,0}shortcuts{/color}',
+    ['#welcome.step8.line1'] = 'Use these pages to handle common setup and maintenance tasks:',
+    ['#welcome.step8.line2'] = '{color:67,156,242}Need a command?{/color:} Search for it on the Commands page.',
+    ['#welcome.step8.line3'] = '{color:67,156,242}Need module details?{/color:} Open Settings and right-click a tab.',
+    ['#welcome.step8.line4'] = 'Pages such as Ranks or Logs may appear when their add-ons and permissions are available.',
+    ['#welcome.step8.line5'] = 'Open the menu with {color:0,200,120}!danlibmenu{/color:} in chat or {color:0,200,120}danlibmenu{/color:} in the console.',
+    ['#welcome.step8.line6'] = 'Help provides documentation, community links, and a separate interactive DanLib tutorial.',
+    ['#welcome.step9.title'] = '{color:76,175,80}Review{/color} and apply',
+    ['#welcome.step9.line1'] = 'Check the three choices below before they are sent to the server.',
+    ['#welcome.step9.line2'] = 'Choose Back to make a change, or Apply & Finish to save them together.',
+    ['#welcome.step9.line3'] = '{color:113,128,147}You can update these options later from Settings.{/color:}',
+    ['#welcome.review.title'] = 'Selected Configuration:',
+    ['#welcome.review.language'] = 'Language:',
+    ['#welcome.review.theme'] = 'Theme:',
+    ['#welcome.review.gamemode'] = 'Gamemode:',
+    ['#welcome.version.default.name'] = 'DanLib Basic Library',
+    ['#welcome.version.released'] = 'Released',
+    ['#welcome.version.by'] = 'by DDI Scripts',
+    ['#welcome.version.checking'] = 'Checking for updates...',
+    ['#welcome.version.current'] = '✓ Up to date',
+    ['#welcome.version.update'] = 'Update available: v{version}',
+    ['#welcome.version.unavailable'] = 'Unable to check for updates',
+    ['#welcome.member.unknown'] = 'Unknown',
+    ['#welcome.role.lead'] = 'Lead Developer',
+    ['#welcome.role.tester'] = 'Tester',
+    ['#welcome.gamemode.no.description'] = 'No description available.',
+
+    -- Built-in themes, modules, logs, and chat commands
+    ['#theme.dark.green.name'] = 'Dark Green',
+    ['#theme.dark.green.description'] = 'A dark green theme with a calm atmosphere and readable text for comfortable everyday use.',
+    ['#theme.dark.orange.name'] = 'Dark Orange Theme',
+    ['#theme.dark.orange.description'] = 'Dark Orange Theme',
+    ['#theme.default.name'] = 'Default',
+    ['#theme.default.description'] = 'The library’s default dark blue appearance.',
+    ['#gamemode.blank.name'] = 'Blank',
+    ['#gamemode.blank.description'] = 'A blank template for gamemode integration.',
+    ['#gamemode.blank.author'] = 'Your Name',
+    ['#module.base.description'] = 'The core library for add-ons built on DanLib.',
+    ['#user.module.base.description'] = 'Basic client-side game settings.',
+    ['#log.configuration.description'] = 'Tracks changes to the base configuration and who made them.',
+    ['#log.rank.description'] = 'Tracks player rank changes.',
+    ['#command.viewdata.description'] = 'Displays add-on statistics in chat.',
+    ['#command.getmodel.description'] = 'Shows the model of the {color:173,138,86}entity{/color:} you are looking at. Look for its {color:0,255,0}model{/color:}!',
+    ['#command.notifi.description'] = 'Sends a pop-up message on behalf of the server. {color:251,197,49}(/sn ...){/color:}',
+    ['#command.servermsg.description'] = 'Sends a message on behalf of the server. {color:251,197,49}(/sm ...){/color:}',
+    ['#log.configuration.name'] = 'Configuration',
+    ['#log.rank.name'] = 'Rank changes',
+    ['#base.option.gamemode.name'] = 'Gamemode',
+    ['#base.option.gamemode.description'] = 'Select the gamemode integration for this server.',
+    ['#base.option.tag.name'] = 'Chat tag',
+    ['#base.option.tag.description'] = 'Set the chat tag. Do not add brackets or command prefixes.',
+    ['#base.option.chatcommand.name'] = 'Chat command',
+    ['#base.option.chatcommand.description'] = 'Choose the command used to open the menu. Do not include a prefix.',
+    ['#base.option.currency.name'] = 'Currency symbol',
+    ['#base.option.currency.description'] = 'Set the currency symbol displayed on the server.',
+    ['#base.option.website.name'] = 'Website link',
+    ['#base.option.website.description'] = 'URL opened by the Website button.',
+    ['#base.option.discord.name'] = 'Discord link',
+    ['#base.option.discord.description'] = 'URL opened by the community button.',
+    ['#base.option.debug.name'] = 'Debug mode',
+    ['#base.option.debug.description'] = 'Enable system debug mode and notify players.',
+    ['#base.option.languages.name'] = 'Language',
+    ['#base.option.languages.description'] = 'Choose the language used by the add-on.',
+    ['#base.option.themes.name'] = 'Theme',
+    ['#base.option.themes.description'] = 'Choose the colors used by interface elements.',
+    ['#base.option.openmenu.name'] = 'Open menu',
+    ['#base.option.openmenu.description'] = 'Choose the key that opens the menu.',
+    ['#base.option.ranks.name'] = 'Ranks',
+    ['#base.option.ranks.description'] = 'Configure player roles and their permissions.',
+    ['#user.module.base.title'] = 'Basic settings',
+    ['#user.module.base.particles.name'] = 'Particles',
+    ['#user.module.base.particles.description'] = 'Particles react to mouse movement and create visual effects.',
+    ['#logs.setup.title'] = 'Logs setup',
+    ['#logs.add'] = 'Add new',
+    ['#logs.new.webhook'] = 'New webhook',
+    ['#logs.webhook.label'] = 'Webhook',
+    ['#logs.module.config.title'] = 'Module Configuration',
+    ['#settings.empty'] = 'There’s nothing here',
+    ['#settings.additional'] = 'Additional information',
+
+    -- NPC spawn tool
+    ['#npc.error.permission'] = 'You do not have permission to use this tool.',
+    ['#npc.error.too.far'] = 'Too far! Maximum: {distance} units.',
+    ['#npc.error.surface'] = 'Cannot spawn an NPC on walls or ceilings.',
+    ['#npc.error.invalid.location'] = 'Cannot spawn an NPC here. Choose a valid location.',
+    ['#npc.error.no.type'] = 'No NPC type selected. Press [R] to open the selector.',
+    ['#npc.success.spawned'] = 'NPC spawned successfully!',
+    ['#npc.success.removed'] = 'NPC removed and deleted from npc_spawns.json.',
+    ['#npc.warning.aim'] = 'Aim at a DanLib NPC to remove it.',
+    ['#npc.popup.title'] = 'NPC List',
+    ['#npc.popup.description'] = 'Select one NPC from the list.',
+    ['#npc.popup.default'] = 'Type',
+    ['#npc.hint.left.click'] = 'LeftClick',
+    ['#npc.hint.right.click'] = 'RightClick',
+    ['#npc.hint.spawn'] = ' — Spawn where you look.',
+    ['#npc.hint.remove'] = ' — Remove where you look.',
+    ['#npc.hint.select'] = ' — Select NPC type.',
+    ['#npc.hint.remove.this'] = ' — Remove this NPC.',
+    ['#npc.hint.selected'] = 'Selected',
+    ['#npc.hint.no.selection'] = 'Nothing selected',
+
+    -- Basic interface labels and links
     ['#basic'] = 'Basic',
     ['#admin.permis'] = 'Admin Permissions',
 
@@ -62,6 +227,7 @@ local ENGLISH = {
     ['#chatcommand'] = 'Chat Command',
     ['#textfont'] = 'Text font',
     
+    -- Module details, author information, and news
     ['#modules.info'] = 'Modules information',
     ['#info.available.modules'] = 'Information about available modules',
     ['#sub.modules'] = 'Sub Modules {modules}',
@@ -72,12 +238,13 @@ local ENGLISH = {
     ['#information.author.updates'] = 'Information about the author and available updates',
     ['#author'] = 'Author: {author}',
     ['#about.theautor'] = 'Information',
-    ['#chek.for.updates'] = 'Chel for update',
+    ['#chek.for.updates'] = 'Check for updates',
     ['#w.new.updata'] = "What's new?",
     ['#news'] = 'News',
     ['#priority'] = 'Priority: %s \nPriority means how important this or that news is!',
     ['new#news'] = 'New',
 
+    -- Common status and navigation controls
     ['#search'] = 'Search',
     ['#enabled'] = 'Enabled',
     ['#disabled'] = 'Disabled',
@@ -87,6 +254,7 @@ local ENGLISH = {
     ['#next'] = 'Next',
     ['#back'] = 'Back',
 
+    -- Confirmation and common actions
     ['Yes'] = 'Yes',
     ['No'] = 'No',
     ['Adopt'] = 'Adopt',
@@ -103,6 +271,7 @@ local ENGLISH = {
     ['#She'] = 'She',
     ['#You'] = 'You',
     ['#He'] = 'He',
+    ['#name'] = 'Name',
 
     ['Spoiler'] = 'Spoiler',
 
@@ -118,6 +287,7 @@ local ENGLISH = {
     ['Base#CollapseWindow'] = 'Collapse Window',
     ['Press#BackMenu'] = 'Press ESC to go back to the menu',
 
+    -- Save state and configuration
     ['unsavedChanges'] = 'Unsaved changes',
     ['PlsRememberSaveChanges'] = 'Please remember to save your changes.',
 
@@ -126,59 +296,65 @@ local ENGLISH = {
 
     ['#config.saved'] = 'CONFIG SAVE',
     ['#config.all.saved'] = 'All changes have been saved in config!',
+    -- Legacy aliases kept for compatibility with older modules
     ['#config.save.success'] = 'Configuration saved successfully!\n\nModules saved: {score}\nVariables changed: {score2}\n\nChanges have been applied and broadcasted to all players.',
     ['#config.save.success.simple'] = 'Successfully saved %d module(s)',
     ['#config.save.failed.simple'] = 'Failed to save %s: %s',
     ['#config.save.failed'] = 'Save Failed',
-    ['#config.save.rollback'] = 'Configuration save failed!\n\nFailed Module: {module}\nError: {record}\n\nSuccessfully wrote: {writes}/{received} modules\nChanges rolled back: {score} variables\n\nAll changes have been reverted to previous state.',
+    ['#save.failed'] = 'Save Failed',
+    ['#config.save.rollback'] = 'Configuration save failed!\n\nFailed Module: {module}\nError: {record}\n\nSuccessfully written before failure: {writes}/{received} modules\nDisk restore: {restored}/{restoreAttempts} attempted files\nRestore failures: {rollbackFailures}\nModules needing manual check: {rollbackModules}\nChanges rolled back in memory: {score} variables\n\nIf restore failures are nonzero, check the affected config files before retrying.',
+    ['#config.save.backup.failed'] = 'Could not safely start configuration save.\n\nModule: {module}\nError: {record}\n\nNo in-memory or disk changes were applied.',
 
-    -- Debug messages
+    -- Configuration errors
+    ['#config.error.unknown'] = 'Unknown error',
+    ['#config.error.module.notfound'] = 'Module "{key}" does not exist in configuration',
+    ['#config.error.value.invalid'] = 'Invalid value for "{key}.{variable}"\n\nReason: {validation}\n\nValue: {value}\nType: {type}',
+    ['#config.error.variable.notfound'] = 'Variable "{key}.{variable}" does not exist.\n\nModule: {key2}\nVariable: {variable2}\n\nPlease check your configuration metadata.',
+    ['#config.error.validation.unknown'] = 'Unknown validation error',
+
+    -- Configuration diagnostics
     ['#config.debug.validator.registered'] = 'Registered validator for {module}.{variable}',
     ['#config.debug.validator.unknown'] = 'Unknown variable: {module}.{variable}',
     ['#config.debug.validator.failed'] = 'Validation failed for {module}.{variable}: {errorMsg}',
-
     ['#config.debug.file.serialize.failed'] = 'Failed to serialize config data for module: {moduleKey}',
     ['#config.debug.file.write.failed'] = 'File write failed for module: {moduleKey}',
     ['#config.debug.file.verify.failed'] = 'File write verification failed for module: {moduleKey}',
     ['#config.debug.file.write.success'] = 'Successfully wrote config file: {moduleKey}',
-
     ['#config.debug.dir.created'] = 'Created config directory',
-    ['#config.debug.change.log'] = '[{time}] {name} ({id}) changed {module}.{variable}: {old} → (new)',
-
+    ['#config.debug.change.log'] = '[{time}] {name} ({id}) changed {module}.{variable}: {old} → {new}',
     ['#config.debug.network.update.sent'] = 'Sent config update to {players} player(s)',
     ['#config.debug.network.send.invalid'] = 'Attempted to send config to invalid player',
     ['#config.debug.network.complete.sent'] = 'Sent complete config to {name}',
-
     ['#config.debug.save.invalid.player'] = 'Invalid player in HandleConfigSave',
     ['#config.debug.save.no.permission'] = '{name} attempted to save config without permission',
     ['#config.debug.save.initiated'] = '{name} initiated config save',
     ['#config.debug.save.receiving'] = 'Receiving {score} module(s) from {name}',
+    ['#config.debug.save.module.written'] = 'Successfully wrote config for {key} ({records}/{received} modules)',
     ['#config.debug.save.invalid.module'] = '{name} tried to save invalid module: {key}',
     ['#config.debug.save.backup.created'] = 'Created config backup for transaction',
-
-    ['#config.error.module.notfound'] = 'Module "{key}" does not exist in configuration',
-
-    ['#config.error.value.invalid'] = 'Invalid value for "{key}.{variable}"\n\nReason: {validation}\n\nValue: {value}\nType: {type}',
-    ['#config.error.variable.notfound'] = 'Variable "{key}.{variable}" does not exist.\n\nModule: {key2}\nVariable: {variable2}\n\nPlease check your configuration metadata.',
-    ['#config.error.validation.unknown'] = 'Unknown validation error',
 
     ['#config.debug.save.changes.applied'] = 'Applied {score} changes to memory',
     ['#config.debug.save.rollback'] = 'ROLLBACK: {name} - Module: {module}, Error: {record}, Rolled back {score} changes',
     ['#config.debug.save.success'] = '{name} successfully saved {score} module(s) with {score2} total changes',
 
-    -- Error messages - File operations
-    ['#config.error.unknown'] = 'Unknown error',
-
+    -- Server status and setup prompts
     ['SysDebugMode'] = 'The server is in system debugging mode. Something may be unstable!',
 
     ['#resetting.changes'] = 'Resetting changes',
+    ['#reset.all'] = 'Reset All',
 
     ['NewAddTitle'] = 'To create one, click on the ADD button.',
     ['ClickLearnMore'] = 'Click to learn more',
 
-    --// DISCORD LOGS \\--
+    -- Discord webhook settings and log messages
     ['#webhook.url'] = 'Webhook URL',
-    ['#webhook.url.Description'] = 'Copy the URL of your Discord webhook and paste it here.',
+    ['#webhook.url.Description'] = 'Paste your Discord webhook URL. We verify its ID and token with Discord without sending a test message.',
+    ['#logs.webhook.checking'] = 'Checking the webhook with Discord...',
+    ['#logs.webhook.valid'] = 'Discord verified the webhook. Changes are staged for saving.',
+    ['#logs.webhook.invalid'] = 'Discord could not find this webhook. Check its ID and token.',
+    ['#logs.webhook.rate_limited'] = 'Discord is limiting checks. Please wait before trying again.',
+    ['#logs.webhook.unavailable'] = 'Could not verify this webhook with Discord. No change was made.',
+    ['#logs.webhook.invalid_format'] = 'Enter an HTTPS Discord webhook URL with a valid ID and token.',
 
     ['#deletion'] = 'DELETION',
     ['#deletion.description'] = 'Are you really sure you want to delete this?',
@@ -191,6 +367,7 @@ local ENGLISH = {
     ['player_disconnect'] = 'Player **{player}** [*{steamid}*] ([Profile](https://steamcommunity.com/profiles/{steamid64}/)) disconnected ({reason})',
     ['save_config'] = 'Player **{player}** [*{steamid}*] ([Profile](https://steamcommunity.com/profiles/{steamid64}/)) changed the config. ```lua\n {table} ```',
     
+    -- Time units
     ['seconds'] = 'seconds',
     ['second'] = 'second',
     ['minutes'] = 'minutes',
@@ -198,8 +375,36 @@ local ENGLISH = {
     ['hours'] = 'hours',
     ['hour'] = 'hour',
     ['days'] = 'days',
-    ['day'] = 'days',
+    ['day'] = 'day',
+    ['#time.ago'] = '{time} ago',
+    ['#time.second.one'] = 'second',
+    ['#time.second.few'] = 'seconds',
+    ['#time.second.many'] = 'seconds',
+    ['#time.minute.one'] = 'minute',
+    ['#time.minute.few'] = 'minutes',
+    ['#time.minute.many'] = 'minutes',
+    ['#time.hour.one'] = 'hour',
+    ['#time.hour.few'] = 'hours',
+    ['#time.hour.many'] = 'hours',
+    ['#time.day.one'] = 'day',
+    ['#time.day.few'] = 'days',
+    ['#time.day.many'] = 'days',
+    ['#time.month.one'] = 'month',
+    ['#time.month.few'] = 'months',
+    ['#time.month.many'] = 'months',
+    ['#time.year.one'] = 'year',
+    ['#time.year.few'] = 'years',
+    ['#time.year.many'] = 'years',
 
+    -- Compact labels used by DBase:FormatTime
+    ['#time.format.unit'] = '{value}{unit}',
+    ['#time.format.week'] = 'w',
+    ['#time.format.day'] = 'd',
+    ['#time.format.hour'] = 'h',
+    ['#time.format.minute'] = 'm',
+    ['#time.format.second'] = 's',
+
+    -- Search, previews, and general status
     ['#quickSearch'] = 'For a quick search use the input line',
 
     ['Preview#'] = 'Preview',
@@ -222,6 +427,7 @@ local ENGLISH = {
     ['#copy_name'] = 'Copy name',
     ['#copy_id'] = 'Copy ID',
 
+    -- Interface appearance settings
     ['colwinelem'] = 'Color of windows and elements',
     ['colorbackg'] = 'Background color',
     ['panelcolor'] = 'Panel Color',
@@ -229,6 +435,7 @@ local ENGLISH = {
     ['coldecorelems'] = 'Color for decorative elements (stripes, dividers, etc)',
     ['colorbutton'] = 'Button color',
 
+    -- Language management, administrators, and players
     ['languages'] = 'Languages',
 
     ['#admin'] = 'Admin',
@@ -241,6 +448,7 @@ local ENGLISH = {
     ['createNew'] = 'Create New',
     ['createNewLang'] = 'Create a new language.',
 
+    -- Editing and access errors
     ['#notTool'] = 'You do not have the rights to use this tool!',
 
     ['SelectlangStredit'] = 'Select one of the language strings to edit',
@@ -260,13 +468,14 @@ local ENGLISH = {
     ['#user.group.editor'] = 'User Group Editor',
     ['#new.user.group'] = 'What should new user group be?',
 
+    -- Key binding
     ['#key.bind'] = 'PRESS A KEY',
     ['#key.bind.none'] = 'NONE',
     ['#key.bind.help'] = 'Press the key or press ESC to reset',
-    ['#key.bind.forbidden'] = 'TETHERING IS PROHIBITED',
+    ['#key.bind.forbidden'] = 'KEY BINDING FORBIDDEN',
     ['#key.bind.binding'] = 'This key cannot be used for binding!',
 
-    -- RANK
+    -- Ranks and rank management
     ['#rank.limit'] = 'You have reached the rank limit of «{limit}»!',
     ['#rank.new'] = 'What should this "Rank" be called?',
     ['#rank.name.exists'] = 'A rank with that name already exists!',
@@ -278,7 +487,59 @@ local ENGLISH = {
     ['#rank.copy.name'] = 'Copy rank name',
     ['#rank.copy.id'] = 'Copy rank ID',
     ['#rank.no.owner'] = 'There is no owner on the server. Because of this DanLib cannot be configured and it is not possible to grant access rights to other players. To become the owner of the server, click on this message.',
+    ['#rank.title'] = 'Ranks',
+    ['#rank.update'] = 'Update',
+    ['#rank.new.title'] = 'ADD NEW RANK',
+    ['#rank.new.default'] = 'New rank',
+    ['#rank.name.title'] = 'RANK NAME',
+    ['#rank.validation.empty'] = 'Rank name cannot be empty!',
+    ['#rank.validation.characters'] = 'Rank names can contain only letters, numbers, and spaces.',
+    ['#rank.error.access'] = 'You do not have permission to edit ranks.',
+    ['#rank.error.actor.missing'] = 'Your rank "{rank}" is missing from the configuration.',
+    ['#rank.error.target.missing'] = 'Target rank "{rank}" does not exist.',
+    ['#rank.error.edit.forbidden'] = 'You cannot edit this rank.',
+    ['#rank.error.id.exists'] = 'A rank with this ID already exists.',
+    ['#rank.error.delete.last'] = 'You cannot delete the last remaining rank.',
+    ['#rank.error.delete.default'] = 'The default rank "rank_member" cannot be deleted.',
+    ['#rank.success.title'] = 'SUCCESS',
+    ['#rank.success.created'] = 'Rank "{rank}" created with {count} default permissions.',
+    ['#rank.added'] = 'Added {time}',
+    ['#rank.menu.add'] = 'Add a new rank',
+    ['#rank.menu.edit.name'] = 'Edit name',
+    ['#rank.menu.permissions'] = 'Permissions',
+    ['#rank.menu.color'] = 'Color',
+    ['#rank.search'] = 'Search by name, SteamID, or SteamID64...',
+    ['#rank.refresh'] = 'Refresh list',
+    ['#rank.edit.user'] = 'Edit user',
+    ['#rank.copy.steamid'] = 'Copy SteamID',
+    ['#rank.delete.player.data'] = 'Delete player data',
+    ['#rank.confirm.delete.player'] = 'Are you sure you want to delete data for {player}?',
+    ['#rank.member.fallback'] = 'Member',
+    ['#rank.status.rank'] = 'Rank: {rank}',
+    ['#rank.status.id'] = 'ID: {id}',
+    ['#rank.status.steamid'] = 'SteamID: {steamid}',
 
+    -- Rank and owner command messages
+    ['#rank.message.owner.protected'] = 'You cannot change {player}’s rank because the server assigns the Owner rank.',
+    ['#rank.message.rank.protected'] = 'Unknown or protected rank.',
+    ['#rank.message.already'] = 'Player {player} already has rank {rank}. No changes were made.',
+    ['#rank.message.actor.changed'] = 'You changed {player}’s rank from {old_rank} to {rank}.',
+    ['#rank.message.player.changed'] = 'Your rank changed from {old_rank} to {rank}. Assigned by {actor}.',
+    ['#rank.message.invalid.id.rank'] = 'Invalid SteamID64 or rank.',
+    ['#rank.message.invalid.id'] = 'Invalid SteamID64.',
+    ['#rank.message.player.notfound'] = 'Player data file was not found.',
+    ['#rank.message.offline.owner.change'] = 'The Owner rank cannot be changed for an offline player.',
+    ['#rank.message.offline.changed'] = 'Offline player rank changed from {old_rank} to {rank}.',
+    ['#rank.message.offline.deleted'] = 'Deleted player data for SteamID64: {steamid}',
+    ['#rank.message.owner.data.protected'] = 'Owner data cannot be deleted.',
+    ['#rank.message.console.only'] = 'This command can only be run from the server console.',
+    ['#rank.message.owner.rank.removed'] = 'Your Owner rank was removed from the server console.',
+    ['#rank.message.owner.rank.changed'] = 'Your rank changed from {old_rank} to {rank}.',
+    ['#rank.message.owner.removed.notice'] = 'The server owner was removed from the console. The server now has no owner.',
+    ['#rank.message.owner.assigned'] = 'The server console assigned you the Owner rank.',
+    ['#rank.message.owner.missing'] = 'The server owner has not been assigned. To ensure the proper operation of the management system, an owner must be assigned through the server console.\nCommand: danlib_force_owner STEAM_ID.\nReplace STEAM_ID with the SteamID or SteamID64 of the desired player.\nTo replace an existing owner, use: danlib_force_owner STEAM_ID confirm.',
+
+    -- Owner setup and model tools
     ['#owner.setup'] = "Owner's rights",
     ['#owner.setup.description'] = 'The owner is an administrator with full access to DanLib. He is responsible for setting up modules and rank distribution, thus creating a comfortable atmosphere for the players. His goal is to make the gameplay fun and promote active interaction. Enjoy the game!',
 
@@ -286,20 +547,26 @@ local ENGLISH = {
     ['model:'] = 'Model: ',
     ['#model.retrieved'] = ' is retrieved and copied to the clipboard.', 
 
+    -- Updates and debugging
     ['#update.needed'] = 'An update is needed!',
     ['#versions.cache'] = 'Checking for updates...',
     ['#modules.no.inf'] = 'No information available!',
     ['#latest.version'] = 'Latest version!',
     ['#new.version'] = 'New version "{version}"',
 
+    -- Legacy update-key aliases kept for compatibility
     ['UpdateVersion'] = 'A new version of the addon is available for "{addon}"! Please upgrade to the new version! Your version is "{old_version}".',
     ['NoUpdateVersion'] = 'At the moment, no update is required for "{addon}". You have the latest version of "{new_version}" installed',
+    ['#update'] = 'Update',
+    ['#update.version'] = 'A new version of "{addon}" is available. Please update the addon. Your current version is "{old_version}".',
+    ['#no.update.version'] = 'No update is currently required for "{addon}". You have the latest version, "{new_version}".',
 
     ['#toggle'] = 'Toggle',
 
     ['#debugging.window.screen'] = "It's a pop-up debugging window on the screen!",
     ['#no.information.available'] = 'No information available',
 
+    -- Language loading and editor
     ['#thank.you.much'] = 'Thank you so much!',
     ['#langmissing'] = 'The language is missing!',
     ['#loading.languages'] = 'Loading module languages: ',

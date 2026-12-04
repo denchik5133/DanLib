@@ -8,37 +8,33 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
 
 local DBase = DanLib.Func
 local DHook = DanLib.Hook
-local DTable = DanLib.Table
 local DNet = DanLib.Net
 local DPlayerUtil = DanLib.PlayerUtil
 
-local _type = type
 local _pairs = pairs
 local _tostring = tostring
 local _sub = string.sub
-local _Split = string.Split
+local _lower = string.lower
+local _match = string.match
+local _trim = string.Trim
+local _gmatch = string.gmatch
 
 --- Hook for handling player initial spawn event.
--- This function sends the complete configuration to the player when they first spawn.
+-- This function sends only the public configuration to the player when they first spawn.
 -- @param pPlayer: The player who has just spawned.
 local function load_player_config(pPlayer)
-    DBase:SendCompleteConfig(pPlayer)
+    DBase:SendPublicConfig(pPlayer)
 end
 DHook:Add('PlayerInitialSpawn', 'DanLib.SendPlayerConfig', load_player_config)
 
@@ -111,83 +107,39 @@ function DBase:SendPersonalMessage(pPlayer, title, ...)
     self:SendMessage(pPlayer, DANLIB_TYPE_DEBUG, DBase:Theme('decor'), '< ', DBase:GetColor('White'), title, DBase:Theme('decor'), ' >  ', DBase:GetColor('White'), ...)
 end
 
---- Opens the menu for the player based on the assigned key.
--- @param pPlayer: The player for whom the menu will be opened.
-local function OpenMenu(pPlayer, menuKey)
-    if (DanLib.CONFIG.BASE.OpenMenu == menuKey) then
-        DNet:Open('DanLib:BaseMenu'):Send(pPlayer)
-    end
-end
-
--- Hook for showing the help menu.
-DHook:Add('ShowHelp', 'OpenMenu.ShowHelp', function(pPlayer)
-    OpenMenu(pPlayer, 'F1')
-end)
-
--- Hook for showing the team menu.
-DHook:Add('ShowTeam', 'OpenMenu.ShowTeam', function(pPlayer)
-    OpenMenu(pPlayer, 'F2')
-end)
-
--- Hook for showing spare menu 1.
-DHook:Add('ShowSpare1', 'OpenMenu.ShowSpare1', function(pPlayer)
-    OpenMenu(pPlayer, 'F3')
-end)
-
--- Hook for showing spare menu 2.
-DHook:Add('ShowSpare2', 'OpenMenu.ShowSpare2', function(pPlayer)
-    OpenMenu(pPlayer, 'F4')
-end)
-
 --- Parses the command input from the player.
 -- @param pPlayer: The player who sent the command.
 -- @param text: The command text sent by the player.
--- @return: An empty string if a command was successfully executed, otherwise returns nil.
+-- @return: An empty string for a registered command (including denied attempts); otherwise nil.
 local function HandlePlayerCommand(pPlayer, text)
+    local originalText = text
+
     -- Define the command prefix
     local prefix = _sub(text, 1, 1)
 
     -- Check if the text starts with the prefix '/' or '!'
     if (prefix == '/' or prefix == '!') then
-        -- Remove the prefix from the command text
-        text = _sub(text, 2)
-
-        -- Split the command text into arguments
-        local args = _Split(text, ' ')
-        local cmd = args[1]      
-        local text2 = DTable:Concat(args, ' ', 2)
-
-        -- Create a team
-        local cmd2 = DBase.CreateCommand(cmd, true)
-        if (cmd2 != nil) then
-            -- Get SteamID and convert to SteamID64
-            local steamID = pPlayer:SteamID()
-            local steamID64 = pPlayer:SteamID64()
-            local group = pPlayer:GetUserGroup()
-            local rank = pPlayer:get_danlib_rank()
-
-            local hasAccess = false
-            if cmd2 and cmd2.access then
-                if (_type(cmd2.access) == 'table') then
-                    hasAccess = DTable:HasValue(cmd2.access, steamID64) or DTable:HasValue(cmd2.access, steamID) or DTable:HasValue(cmd2.access, group) or DTable:HasValue(cmd2.access, rank)
-                elseif (_type(cmd2.access) == 'string') then
-                    hasAccess = cmd2.access == steamID64 or cmd2.access == group
-                end
+        local commandText = _trim(_sub(text, 2))
+        local rawCommand, text2 = _match(commandText, '^(%S+)%s*(.*)$')
+        if rawCommand then
+            local commandName = _lower(rawCommand)
+            local args = { }
+            for argument in _gmatch(commandText, '%S+') do
+                args[#args + 1] = argument
             end
 
-            -- If the player does not have access, but access is not defined, allow command execution
-            if (not hasAccess and cmd2.access) then
-                DBase:SendDebugMessage(pPlayer, DBase:L('#access.ver'))
+            local command = DBase.CreateCommand(commandName, true)
+            if command then
+                -- The command object's CanRun check is shared with the UI and
+                -- is enforced again here on the server before its callback.
+                command:OnRun(pPlayer, text2 or '', args)
                 return ''
             end
-
-            cmd2:OnRun(pPlayer, text2, args)
-            return ''
         end
     end
 
     -- If no prefix is found, run the generic command hook
-    DHook:Run('DanLib:CommandRun.All', 'chat', pPlayer, text)
+    DHook:Run('DanLib:CommandRun.All', 'chat', pPlayer, originalText)
 end 
 
 --- Hook for processing player chat commands.

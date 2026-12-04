@@ -2,22 +2,17 @@
  *   @addon         DanLib
  *   @component     Ranks Page
  *   @license       MIT License
- *   @version       2.0.1
+ *   @version       2.0.4
  *   @release_date  01/12/2024
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *   
  *   @description   Client-side UI for rank management system with permissions,
  *                  user list, and advanced filtering capabilities
- *   
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -25,6 +20,7 @@
 local DBase = DanLib.Func
 local ui = DanLib.UI
 local DNet = DanLib.Net
+local DTimer = DanLib.Timer
 local DTable = DanLib.Table
 local DUtils = DanLib.Utils
 local RANK = DanLib.UiPanel()
@@ -38,14 +34,15 @@ local _IsValid = IsValid
 local _type = type
 local _pairs = pairs
 local _ipairs = ipairs
+local _Color = Color
 local _CurTime = CurTime
+local _tableSort = table.sort
 local _stringFind = string.find
 local _stringLower = string.lower
 local _stringTrim = string.Trim
 local _stringGsub = string.gsub
 local _mathClamp = math.Clamp
 local _drawSimpleText = draw.SimpleText
-local _tableHasValue = table.HasValue
 local _osTime = os.time
 
 -- CONSTANTS
@@ -61,7 +58,13 @@ local CONSTANTS = {
     GRID_COLUMNS = 2,
     GRID_H_MARGIN = 12,
     GRID_V_MARGIN = 12,
+    USER_ROW_HEIGHT = 68,
 }
+
+local DEFAULT_RANK_COLOR = _Color(255, 255, 255)
+local USER_NAME_COLOR = _Color(255, 255, 255)
+local USER_ONLINE_COLOR = _Color(76, 175, 80)
+local USER_OFFLINE_COLOR = _Color(158, 158, 158)
 
 -- CACHING
 local rankDataCache = nil
@@ -83,7 +86,10 @@ if (not DanLib._RankDataReceiverRegistered) then
         for panel, _ in _pairs(DanLib.ActiveRankPanels) do
             if (_IsValid(panel) and _IsValid(panel.userScroll)) then
                 panel.lastRankData = allRankData
+                panel._sortedUserData = nil
+                panel._sortedUserRows = nil
                 panel:UpdateUserList(panel.userScroll, allRankData)
+                panel:SelectSearchResultTab()
             else
                 -- Removing dead panels from the registry
                 DanLib.ActiveRankPanels[panel] = nil
@@ -92,38 +98,38 @@ if (not DanLib._RankDataReceiverRegistered) then
     end)
 end
 
---- Debounce function for search optimization
-local function CreateDebounce(delay)
+-- Debounce function for search optimization
+local function _CreateDebounce(delay)
     local timer = nil
     return function(callback)
         if timer then
             timer:Stop()
         end
-        timer = DanLib.Timer:Simple(delay, callback)
+        timer = DTimer:Simple(delay, callback)
     end
 end
 
---- Validation of the rank name
-local function ValidateRankName(name)
+-- Validation of the rank name
+local function _ValidateRankName(name)
     if (not name or name == '') then
-        return false, 'Rank name cannot be empty!'
+        return false, DBase:L('#rank.validation.empty')
     end
     
     name = _stringTrim(name)
     
     if (not name:match('^[%w%s]+$')) then
-        return false, 'Role name can only contain letters, numbers, and spaces!'
+        return false, DBase:L('#rank.validation.characters')
     end
     
     return true, name
 end
 
---- Generating a rank ID from a name
-local function GenerateRankID(name)
+-- Generating a rank ID from a name
+local function _GenerateRankID(name)
     return 'rank_' .. _stringLower(_stringGsub(name, '%s+', '_'))
 end
 
---- Retrieves cached rank data
+-- Retrieves cached rank data
 function RANK:GetRanksValues()
     local currentTime = _CurTime()
     
@@ -135,20 +141,21 @@ function RANK:GetRanksValues()
     -- Updating the cache
     rankDataCache = DBase:RetrieveUpdatedVariable('BASE', 'Ranks') or DanLib.ConfigMeta.BASE:GetValue('Ranks')
     rankDataCacheTime = currentTime
-    
     return rankDataCache
 end
 
---- Cache invalidation (to be called after changes)
+-- Cache invalidation (to be called after changes)
 function RANK:InvalidateCache()
     rankDataCache = nil
     rankDataCacheTime = 0
+    self._sortedUserData = nil
+    self._sortedUserRows = nil
 end
 
---- Checking access with result caching
+-- Checking access with result caching
 function RANK:CheckAccess()
     -- Caching the verification result
-    if (not self._accessCheckCache) then
+    if (self._accessCheckCache == nil) then
         self._accessCheckCache = DBase.HasPermission(LocalPlayer(), 'EditRanks')
     end
     
@@ -156,11 +163,11 @@ function RANK:CheckAccess()
         return false
     end
     
-    DBase:QueriesPopup('WARNING', "You can't edit ranks as you don't have access to them!", nil, nil, nil, nil, true)
+    DBase:QueriesPopup(DBase:L('Warning'), DBase:L('#rank.error.access'), nil, nil, nil, nil, true)
     return true
 end
 
---- Checking the possibility of editing the rank
+-- Checking the possibility of editing the rank
 function RANK:CanEditRank(targetRankKey)
     local values = self:GetRanksValues()
     local actorRankKey = LocalPlayer():get_danlib_rank()
@@ -174,23 +181,23 @@ function RANK:CanEditRank(targetRankKey)
     local targetRank = values[targetRankKey]
     
     if (not actorRank) then
-        DBase:QueriesPopup('ERROR', "Your rank '" .. actorRankKey .. "' does not exist in the configuration!", nil, nil, nil, nil, true)
+        DBase:QueriesPopup(DBase:L('Mistake'), DBase:L('#rank.error.actor.missing', { rank = actorRankKey }), nil, nil, nil, nil, true)
         return true
     end
     
     if (not targetRank) then
-        DBase:QueriesPopup('ERROR', "Target rank '" .. targetRankKey .. "' does not exist!", nil, nil, nil, nil, true)
+        DBase:QueriesPopup(DBase:L('Mistake'), DBase:L('#rank.error.target.missing', { rank = targetRankKey }), nil, nil, nil, nil, true)
         return true
     end
     
     if actorRank.Order > targetRank.Order then
-        DBase:QueriesPopup('WARNING', "You can't edit this rank!", nil, nil, nil, nil, true)
+        DBase:QueriesPopup(DBase:L('Warning'), DBase:L('#rank.error.edit.forbidden'), nil, nil, nil, nil, true)
         return true
     end
     return false
 end
 
---- Adding a new rank
+-- Adding a new rank
 function RANK:add_new()
     if self:CheckAccess() then
         return
@@ -200,24 +207,24 @@ function RANK:add_new()
     local maxRanks = DanLib.BaseConfig.RanksMax or 15
     
     if (DTable:Count(values) >= maxRanks) then
-        DBase:QueriesPopup('ERROR', DBase:L('#rank.limit', {
+        DBase:QueriesPopup(DBase:L('Mistake'), DBase:L('#rank.limit', {
             limit = maxRanks
         }), nil, nil, nil, nil, true)
         return
     end
 
-    DBase:RequestTextPopup('ADD NEW', DBase:L('#rank.new'), 'New rank', nil, function(roleName)
-        local isValid, result = ValidateRankName(roleName)
+    DBase:RequestTextPopup(DBase:L('#rank.new.title'), DBase:L('#rank.new'), DBase:L('#rank.new.default'), nil, function(roleName)
+        local isValid, result = _ValidateRankName(roleName)
         if (not isValid) then
-            DBase:QueriesPopup('WARNING', result, nil, nil, nil, nil, true)
+            DBase:QueriesPopup(DBase:L('Warning'), result, nil, nil, nil, nil, true)
             return
         end
         
         roleName = result
-        local roleID = GenerateRankID(roleName)
+        local roleID = _GenerateRankID(roleName)
         -- Checking the existence of a rank
         if values[roleID] then
-            DBase:QueriesPopup('WARNING', 'A role with this ID already exists!', nil, nil, nil, nil, true)
+            DBase:QueriesPopup(DBase:L('Warning'), DBase:L('#rank.error.id.exists'), nil, nil, nil, nil, true)
             return
         end
         -- Auto-assigning permissions
@@ -235,7 +242,7 @@ function RANK:add_new()
         values[roleID] = {
             Name = roleName,
             Order = DTable:Count(values) + 1,
-            Color = Color(255, 255, 255),
+            Color = _Color(255, 255, 255),
             Time = _osTime(),
             Permission = defaultPermissions
         }
@@ -244,20 +251,20 @@ function RANK:add_new()
         self:Refresh()
         
         if (autoAssignedCount > 0) then
-            DBase:QueriesPopup('SUCCESS', 'Rank "' .. roleName .. '" created with ' .. autoAssignedCount .. ' default permissions!', nil, nil, nil, nil, true)
+            DBase:QueriesPopup(DBase:L('#rank.success.title'), DBase:L('#rank.success.created', { rank = roleName, count = autoAssignedCount }), nil, nil, nil, nil, true)
         end
     end)
 end
 
---- Filling in the panel
+-- Filling in the panel
 function RANK:FillPanel()
     local width = ui:ClampScaleW(self, 700, 750)
     local height = ui:ClampScaleH(self, 500, 500)
 
-    self:SetHeader('Rank')
+    self:SetHeader(DBase:L('#rank.title'))
     self:SetPopupWide(width)
     self:SetExtraHeight(height)
-    self:SetSettingsFunc('Update', nil, function()
+    self:SetSettingsFunc(DBase:L('#rank.update'), nil, function()
         if self:CheckAccess() then
             return
         end
@@ -279,7 +286,49 @@ function RANK:FillPanel()
     local mainNavPanel = DCustomUtils(self)
     mainNavPanel:Pin(FILL, 16)
 
+    local searchPanel = DCustomUtils(mainNavPanel)
+    searchPanel:PinMargin(TOP, nil, nil, nil, 10)
+    searchPanel:SetTall(40)
+    searchPanel:ApplyBackground(DBase:Theme('secondary_dark'), 6)
+
+    local searchDebounce = _CreateDebounce(CONSTANTS.SEARCH_DEBOUNCE)
+    self.searchEntry = DBase.CreateTextEntry(searchPanel, {
+        dock_indent = { nil, 10, 6, 8, 6 },
+        placeholder = DBase:L('#rank.search'),
+        onChange = function(_, value)
+            if (not _IsValid(self)) then
+                return
+            end
+
+            self.searchQuery = _stringLower(value or '')
+            searchDebounce(function()
+                if (not _IsValid(self)) then
+                    return
+                end
+
+                self:Refresh()
+                if (_IsValid(self.userScroll) and self.lastRankData) then
+                    self:UpdateUserList(self.userScroll, self.lastRankData)
+                end
+
+                self:SelectSearchResultTab()
+            end)
+        end
+    })
+
+    DBase.CreateUIButton(searchPanel, {
+        dock = { RIGHT, 6 },
+        background = false,
+        hover = { DBase:GetColor('Blue', 40) },
+        autoWidth = 18,
+        text = { DBase:L('#rank.refresh'), nil, nil, nil, DBase:GetColor('Blue') },
+        click = function()
+            DNet:Open('DanLib.RequestRankData'):Up()
+        end
+    })
+
     self.tabs = mainNavPanel:Add('DanLib.UI.Tabs')
+    self.tabs:DockMargin(0, 0, 0, 8)
 
     local grid = DBase.CreateGridPanel(self.tabs)
     grid:Pin(FILL, 6)
@@ -288,15 +337,16 @@ function RANK:FillPanel()
     grid:SetVerticalMargin(CONSTANTS.GRID_V_MARGIN)
 
     self.grid = grid
-    self.tabs:AddTab(grid, 'Ranks')
+    self.tabs:AddTab(grid, DBase:L('#rank.list'))
     self:UsersList()
     self:Refresh()
 end
 
---- Interface update
+-- Interface update
 function RANK:Refresh()
     self.grid:Clear()
     local values = self:GetRanksValues()
+    local searchQuery = self.searchQuery or ''
 
     -- Cached sorting
     if (not self._sortedRanksCache or self._lastRefreshTime ~= rankDataCacheTime) then
@@ -310,35 +360,69 @@ function RANK:Refresh()
     end
 
     local sorted = self._sortedRanksCache
+    local resultCount = 0
     for k, v in _ipairs(sorted) do
         local Key = v[2]
-        local rolePanel = DCustomUtils()
-        rolePanel:SetTall(CONSTANTS.PANEL_HEIGHT)
-        self.grid:AddCell(rolePanel, nil, false)
-        self:CreateRankPanel(rolePanel, values, Key, sorted, k)
+        local rankData = values[Key]
+        local rankName = rankData and rankData.Name or DBase:L('Undefined')
+        local idMatches = _stringFind(_stringLower(Key or ''), searchQuery, 1, true)
+        local nameMatches = _stringFind(_stringLower(rankName), searchQuery, 1, true)
+
+        if (searchQuery == '' or idMatches or nameMatches) then
+            local rolePanel = DCustomUtils()
+            rolePanel:SetTall(CONSTANTS.PANEL_HEIGHT)
+            self.grid:AddCell(rolePanel, nil, false)
+            self:CreateRankPanel(rolePanel, values, Key, sorted, k)
+            resultCount = resultCount + 1
+        end
     end
-    self:CreateAddRankButton()
+
+    self.rankResultCount = resultCount
+    if (searchQuery == '') then
+        self:CreateAddRankButton()
+    end
 end
 
---- Creating a Rank panel
+-- Selects the other list when the active tab has no matching search results
+function RANK:SelectSearchResultTab()
+    if (not self.searchQuery or self.searchQuery == '' or not _IsValid(self.tabs)) then
+        return
+    end
+
+    local selectedIndex = self.tabs:GetSelectedTab()
+    local currentHasResults = selectedIndex == 1 and (self.rankResultCount or 0) > 0 or selectedIndex == 2 and (self.userResultCount or 0) > 0
+
+    if (currentHasResults) then
+        return
+    end
+
+    local otherIndex = selectedIndex == 1 and 2 or 1
+    local otherHasResults = otherIndex == 1 and (self.rankResultCount or 0) > 0 or otherIndex == 2 and (self.userResultCount or 0) > 0
+
+    if (otherHasResults) then
+        self.tabs:SelectTab(otherIndex)
+    end
+end
+
+-- Creating a Rank panel
 function RANK:CreateRankPanel(rolePanel, values, Key, sorted, k)
     local rankData = values[Key]
     local RankColor = rankData.Color or DBase:Theme('title')
-    local name = rankData.Name or 'unknown'
+    local name = rankData.Name or DBase:L('Undefined')
     local panelH = CONSTANTS.PANEL_HEIGHT
 
     -- Order number
     local orderNum = DCustomUtils(rolePanel)
     orderNum:PinMargin(LEFT, nil, nil, 8)
     orderNum:SetWide(26)
-    orderNum:ApplyBackground(Color(35, 46, 62), 6)
-    orderNum:ApplyText(rankData.Order, 'danlib_font_18', nil, nil, Color(255, 255, 255, 50), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    orderNum:ApplyBackground(_Color(35, 46, 62), 6)
+    orderNum:ApplyText(rankData.Order, 'danlib_font_18', nil, nil, _Color(255, 255, 255, 50), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 
     -- Move buttons
     local function createMoveButton(icon, direction)
         local moveButton = DBase.CreateUIButton(orderNum, {
-            background = { nil },
-            hover = { nil },
+            background = false,
+            hover = false,
             tall = panelH / 2 - 8,
             wide = CONSTANTS.ICON_SIZE,
             paint = function(sl, w, h)
@@ -357,24 +441,27 @@ function RANK:CreateRankPanel(rolePanel, values, Key, sorted, k)
     local Panel = DCustomUtils(rolePanel)
     Panel:Pin()
     Panel:ApplyBackground(DBase:Theme('secondary_dark'), 6)
+    local rankAddedText = DBase:L('#rank.added', { time = DBase:FormatHammerTime(rankData.Time) })
+    local rankStatusIDText = DBase:L('#rank.status.id', { id = Key })
     Panel:ApplyEvent(nil, function(sl, w, h)
         DUtils:DrawRoundedMask(6, 0, 0, w, h, function()
             DUtils:DrawRect(0, 0, 4, h, RankColor)
         end)
 
-        DUtils:DrawDualText(13, h / 2 - 10, name, 'danlib_font_18', RankColor, 'Added ' .. DBase:FormatHammerTime(rankData.Time), 'danlib_font_16', DBase:Theme('text'), TEXT_ALIGN_LEFT, nil, w - 50)
-        _drawSimpleText('ID: ' .. Key, 'danlib_font_16', 13, h / 2 + 16, DBase:Theme('text'), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        DUtils:DrawDualText(13, h / 2 - 10, name, 'danlib_font_18', RankColor, rankAddedText, 'danlib_font_16', DBase:Theme('text'), TEXT_ALIGN_LEFT, nil, w - 50)
+        _drawSimpleText(rankStatusIDText, 'danlib_font_14', 13, h / 2 + 16, DBase:Theme('text', 100), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     end)
 
     self:CreateRankActionButton(Panel, Key, values, RankColor, name)
 end
 
---- Rendering the move button effect
+-- Rendering the move button effect
 function RANK:DrawMoveButtonEffect(sl, h, icon, direction)
     local lastClicked = sl.lastClicked or 0
-    local clickPercent = _mathClamp((_CurTime() - lastClicked) / CONSTANTS.ANIMATION_DURATION, 0, 1)
+    local elapsed = _CurTime() - lastClicked
+    local clickPercent = _mathClamp(elapsed / CONSTANTS.ANIMATION_DURATION, 0, 1)
 
-    if (_CurTime() < lastClicked + CONSTANTS.ANIMATION_DURATION) then
+    if (elapsed < CONSTANTS.ANIMATION_DURATION) then
         local w = sl:GetWide()
         local boxH = h * clickPercent
         DUtils:DrawRoundedMask(6, 0, 0, w, h, function()
@@ -383,10 +470,10 @@ function RANK:DrawMoveButtonEffect(sl, h, icon, direction)
     end
 
     local iconSize = CONSTANTS.ICON_SIZE * clickPercent
-    DUtils:DrawIcon(sl:GetWide() / 2 - iconSize / 2, h / 2 - iconSize / 2, iconSize, iconSize, icon, Color(238, 238, 238, 50))
+    DUtils:DrawIcon(sl:GetWide() / 2 - iconSize / 2, h / 2 - iconSize / 2, iconSize, iconSize, icon, _Color(238, 238, 238, 50))
 end
 
---- Moving the rank
+-- Moving the rank
 function RANK:MoveRank(sl, direction, k, sorted, values, Key)
     sl.lastClicked = _CurTime()
     if self:CanEditRank(Key) then
@@ -411,24 +498,24 @@ function RANK:MoveRank(sl, direction, k, sorted, values, Key)
     self:Refresh()
 end
 
---- Creating action buttons above the rank
+-- Creating action buttons above the rank
 function RANK:CreateRankActionButton(Panel, Key, values, RankColor, name)
     local size = CONSTANTS.BUTTON_SIZE
     local topMargin = (CONSTANTS.PANEL_HEIGHT - size) / 2
     local buttons = {
-        { Name = 'Edit name', Icon = DMaterial['Edit'], Col = DBase:GetColor('Blue'), Func = function() 
+        { Name = DBase:L('#rank.menu.edit.name'), Icon = DMaterial['Edit'], Col = DBase:GetColor('Blue'), Func = function() 
             if self:CanEditRank(Key) then
                 return
             end
             self:EditRankName(Key, values, name) 
         end },
-        { Name = 'Permission', Icon = 'cPzyO3T', Func = function() 
+        { Name = DBase:L('#rank.menu.permissions'), Icon = 'cPzyO3T', Func = function() 
             if self:CanEditRank(Key) then
                 return
             end
             self:editPopup(Key, values) 
         end },
-        { Name = 'Color', Icon = 'PHLbyno', Func = function() 
+        { Name = DBase:L('#rank.menu.color'), Icon = 'PHLbyno', Func = function() 
             if self:CanEditRank(Key) then
                 return
             end
@@ -456,7 +543,7 @@ function RANK:CreateRankActionButton(Panel, Key, values, RankColor, name)
 
             local context = DBase:UIContextMenu(self)
             for _, v in _ipairs(buttons) do
-                if not v.hide then
+                if (not v.hide) then
                     context:Option(v.Name, v.Col, v.Icon, v.Func)
                 end
             end
@@ -467,20 +554,20 @@ function RANK:CreateRankActionButton(Panel, Key, values, RankColor, name)
     })
 end
 
---- Editing the rank name
+-- Editing the rank name
 function RANK:EditRankName(Key, values, name)
-    DBase:RequestTextPopup('RANK NAME', DBase:L('#rank.name'), name, nil, function(newName)
-        local isValid, result = ValidateRankName(newName)
+    DBase:RequestTextPopup(DBase:L('#rank.name.title'), DBase:L('#rank.name'), name, nil, function(newName)
+        local isValid, result = _ValidateRankName(newName)
         if (not isValid) then
-            DBase:QueriesPopup('WARNING', result, nil, nil, nil, nil, true)
+            DBase:QueriesPopup(DBase:L('Warning'), result, nil, nil, nil, nil, true)
             return
         end
         
         newName = result
-        local newID = GenerateRankID(newName)
+        local newID = _GenerateRankID(newName)
         
         if (values[newID] and newID ~= Key) then
-            DBase:QueriesPopup('WARNING', DBase:L('#rank.name.exists'), nil, nil, nil, nil, true)
+            DBase:QueriesPopup(DBase:L('Warning'), DBase:L('#rank.name.exists'), nil, nil, nil, nil, true)
             return
         end
 
@@ -501,19 +588,19 @@ function RANK:EditRankName(Key, values, name)
     end)
 end
 
---- Removing a rank
+-- Removing a rank
 function RANK:DeleteRank(Key, values)
     if (DTable:Count(values) <= 1) then
-        DBase:QueriesPopup('WARNING', "You can't delete this rank, at least one rank must remain!", nil, nil, nil, nil, true)
+        DBase:QueriesPopup(DBase:L('Warning'), DBase:L('#rank.error.delete.last'), nil, nil, nil, nil, true)
         return
     end
     
     if (Key == 'rank_member') then
-        DBase:QueriesPopup('ERROR', "You cannot delete 'rank_member' as it is the default rank!", nil, nil, nil, nil, true)
+        DBase:QueriesPopup(DBase:L('Mistake'), DBase:L('#rank.error.delete.default'), nil, nil, nil, nil, true)
         return
     end
 
-    DBase:QueriesPopup('DELETION', DBase:L('#deletion.description'), nil, function()
+    DBase:QueriesPopup(DBase:L('#deletion'), DBase:L('#deletion.description'), nil, function()
         values[Key] = nil
         DBase:SetConfigVariable('BASE', 'Ranks', values)
         self:InvalidateCache()
@@ -521,10 +608,10 @@ function RANK:DeleteRank(Key, values)
     end)
 end
 
---- Changing the color of the rank
+-- Changing the color of the rank
 function RANK:ChangeRankColor(Key, values)
     local RankColor = values[Key].Color
-    DBase:RequestColorChangesPopup('COLOR', RankColor, nil, function(value)
+    DBase:RequestColorChangesPopup(DBase:L('ChooseColor'), RankColor, nil, function(value)
         values[Key].Color = value
         DBase:SetConfigVariable('BASE', 'Ranks', values)
         self:InvalidateCache()
@@ -532,29 +619,29 @@ function RANK:ChangeRankColor(Key, values)
     end)
 end
 
---- Creating a rank addition button
+-- Creating a rank addition button
 function RANK:CreateAddRankButton()
     local createNew = DBase.CreateUIButton(nil, {
         dock_indent = { RIGHT, nil, 7, 6, 7 },
         tall = 30,
-        text = { 'Add a new rank', nil, nil, nil, DBase:Theme('text', 200) },
+        text = { DBase:L('#rank.menu.add'), nil, nil, nil, DBase:Theme('text', 200) },
         click = function() self:add_new() end
     })
     self.grid:AddCell(createNew, nil, false)
 end
 
---- Permissions Editing window
+-- Permissions Editing window
 function RANK:editPopup(Key, values)
     if _IsValid(Container) then
         return
     end
 
     Container = DBase.CreateUIPopupBasis()
-    Container:SetHeader('Permission - ' .. Key)
+    Container:SetHeader(DBase:L('#permission') .. ' - ' .. Key)
     Container:SetPopupWide(CONSTANTS.POPUP_WIDTH)
     Container:SetExtraHeight(CONSTANTS.POPUP_HEIGHT)
     
-    local fieldsBack = DCustomUtils(Container, 'DanLib.UI.Scroll')
+    local fieldsBack = DBase.CreateUIScroll(Container)
     fieldsBack:Pin(nil, 6)
     fieldsBack:ToggleScrollBar()
     local playerPermissions = LocalPlayer():get_danlib_rank_permissions()
@@ -569,86 +656,157 @@ function RANK:editPopup(Key, values)
     for k, v in _pairs(sorted) do
         local mKey = v[2]
         local permData = DanLib.BaseConfig.Permissions[mKey]
-        local title = _type(permData) == 'table' and (permData.Description or 'No description') or (permData or 'No description')
+        local title = _type(permData) == 'table' and (permData.Description or DBase:L('#no.information.available')) or (permData or DBase:L('#no.information.available'))
 
         local panel = DCustomUtils(fieldsBack)
         panel:PinMargin(TOP, 8, 8, 6)
         panel:ApplyBackground(DBase:Theme('secondary_dark'), 6)
         panel:SetTall(46)
         panel:ApplyEvent(nil, function(sl, w, h)
-            DUtils:DrawDualText(8, h / 2 - 1, mKey, 'danlib_font_20', DBase:Theme('decor'), title, 'danlib_font_18', DBase:Theme('text'), TEXT_ALIGN_LEFT, nil, w - CONSTANTS.CHECKBOX_SIZE - 20)
+            DUtils:DrawDualText(8, h / 2 - 2, mKey, 'danlib_font_18', DBase:Theme('decor'), title, 'danlib_font_16', DBase:Theme('text'), TEXT_ALIGN_LEFT, nil, w - CONSTANTS.CHECKBOX_SIZE - 20)
         end)
 
         local margin = (panel:GetTall() - CONSTANTS.CHECKBOX_SIZE) * 0.5 - 4
-        local CheckBox = DBase.CreateCheckbox(panel)
-        CheckBox:PinMargin(RIGHT, nil, margin, 10, margin)
-        CheckBox:SetWide(CONSTANTS.CHECKBOX_SIZE + 4)
-        CheckBox:SetValue(values[Key].Permission[mKey] or false)
-
-        if (not playerPermissions[mKey] and not playerPermissions.all_access) then
-            CheckBox:SetDisabled(true)
-        end
-
-        function CheckBox:OnChange(value)
-            values[Key] = values[Key] or { }
-            values[Key].Permission = values[Key].Permission or { }
-            values[Key].Permission[mKey] = value
-            DBase:SetConfigVariable('BASE', 'Ranks', values)
-        end
+        DBase.CreateUICheckbox(panel, {
+            dock_indent = { RIGHT, nil, margin, 10, margin },
+            wide = CONSTANTS.CHECKBOX_SIZE + 4,
+            value = values[Key].Permission[mKey] or false,
+            disabled = not playerPermissions[mKey] and not playerPermissions.all_access,
+            change = function(_, value)
+                values[Key] = values[Key] or { }
+                values[Key].Permission = values[Key].Permission or { }
+                values[Key].Permission[mKey] = value
+                DBase:SetConfigVariable('BASE', 'Ranks', values)
+            end
+        })
     end
 end
 
---- User list (with debounce search)
-function RANK:UsersList()
-    local userPanel = DCustomUtils(self.tabs)
-    self.tabs:AddTab(userPanel, 'Users')
+-- Creates a reusable panel for one visible player row.
+function RANK:CreateUserRow(canvas)
+    local row = DCustomUtils(canvas)
+    row:SetPaintBackgroundEnabled(false)
+    row:SetPaintBorderEnabled(false)
 
-    -- Search Bar
-    local searchPanel = DCustomUtils(userPanel)
-    searchPanel:PinMargin(TOP, nil, 8, 8, 8)
-    searchPanel:SetTall(40)
-    searchPanel:ApplyBackground(DBase:Theme('secondary_dark'), 6)
-
-    local searchEntry = DBase.CreateTextEntry(searchPanel)
-    searchEntry:PinMargin(nil, 10, 6, 10, 6)
-    searchEntry:SetBackText('Search by Name, SteamID, or SteamID64...')
-    
-    self.searchQuery = ''
-    
-    -- Saving the link to the callback panel
-    local rankPanel = self
-    
-    -- Debounce for optimization
-    local searchDebounce = CreateDebounce(CONSTANTS.SEARCH_DEBOUNCE)
-    searchEntry:ApplyEvent('OnValueChange', function(sl, value)
-        -- Checking that the panel exists
-        if (not _IsValid(rankPanel)) then
+    local card = DCustomUtils(row)
+    card:PinMargin(TOP, nil, nil, 4, 8)
+    card:ApplyBackground(DBase:Theme('secondary_dark'), 6)
+    card:SetTall(CONSTANTS.PANEL_HEIGHT)
+    card:ApplyEvent(nil, function(sl, w, h)
+        local userData = sl.userData
+        if (not userData) then
             return
         end
-        
-        rankPanel.searchQuery = _stringLower(value or '')
-        searchDebounce(function()
-            if (_IsValid(rankPanel) and rankPanel.lastRankData) then
-                rankPanel:UpdateUserList(rankPanel.userScroll, rankPanel.lastRankData)
-            end
-        end)
+
+        local statusColor = sl.isOnline and USER_ONLINE_COLOR or USER_OFFLINE_COLOR
+        draw.RoundedBox(8, 8, h / 2 - 4, 8, 8, statusColor)
+        DUtils:DrawDualText(24, h / 2 - 10, userData.name, 'danlib_font_18', USER_NAME_COLOR, userData.rankStatus, 'danlib_font_16', userData.rankColor, TEXT_ALIGN_LEFT, nil, w - 100)
+        _drawSimpleText(userData.steamIDText, 'danlib_font_14', 24, h / 2 + 14, DBase:Theme('text', 150), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     end)
 
-    -- Update button
-    DBase.CreateUIButton(searchPanel, {
-        dock = { RIGHT, 6 },
-        wide = 130,
-        text = { 'Refresh List', nil, nil, nil, DBase:Theme('text') },
+    row.card = card
+    local size = CONSTANTS.BUTTON_SIZE
+    local topMargin = (CONSTANTS.PANEL_HEIGHT - size) / 2
+    row.actionButton = DBase.CreateUIButton(card, {
+        dock_indent = { RIGHT, nil, topMargin, topMargin, topMargin },
+        wide = size,
+        icon = { DMaterial['Edit'] },
+        tooltip = { DBase:L('#rank.edit.user'), nil, nil, TOP },
         click = function()
-            DNet:Open('DanLib.RequestRankData'):Up()
+            local userData = card.userData
+            if (not userData or self:CheckAccess()) then
+                return
+            end
+
+            local ranks = DanLib.ConfigMeta.BASE:GetValue('Ranks') or { }
+            local rankData = ranks[userData.rankID]
+            local rankName = rankData and rankData.Name or userData.rankName
+            local context = DBase:UIContextMenu(self)
+            context:Option(DBase:L('#rank.copy.name'), nil, nil, function()
+                DBase:ClipboardText(rankName)
+            end)
+            context:Option(DBase:L('#copy_id'), nil, nil, function()
+                DBase:ClipboardText(userData.steamID64)
+            end)
+            context:Option(DBase:L('#rank.copy.steamid'), nil, nil, function()
+                DBase:ClipboardText(userData.steamID)
+            end)
+
+            context:Option(DBase:L('#edit.rank'), nil, nil, function()
+                local options = { }
+                for k, v in _pairs(ranks) do
+                    options[k] = v.Name
+                end
+
+                DBase:ComboRequestPopup(DBase:L('#rank.list'), DBase:L('#select.assign.rank'), options, rankName, nil, function(value, selectedRankID)
+                    if self:CanEditRank(selectedRankID) then
+                        return
+                    end
+
+                    local pPlayer = DPlayerUtil:GetBySteamID64(userData.steamID64)
+                    if _IsValid(pPlayer) then
+                        DNet:Open('DanLib.NetSetRank'):Ent(pPlayer):Str(selectedRankID):Up()
+                    else
+                        DNet:Open('DanLib.NetSetOfflineRank'):Str(userData.steamID64):Str(selectedRankID):Up()
+                    end
+                end)
+            end)
+
+            local pPlayer = DPlayerUtil:GetBySteamID64(userData.steamID64)
+            if (not _IsValid(pPlayer)) then
+                context:Option(DBase:L('#rank.delete.player.data'), DBase:GetColor('Red'), DMaterial['Delete'], function()
+                    DBase:QueriesPopup(DBase:L('#deletion'), DBase:L('#rank.confirm.delete.player', { player = userData.name }), nil, function()
+                        DNet:Open('DanLib.NetDeleteOfflinePlayer'):Str(userData.steamID64):Up()
+                    end)
+                end)
+            end
+
+            context:Open()
+        end
+    })
+    row.actionButton:SetVisible(false)
+
+    return row
+end
+
+-- Binds the current record to a recycled virtual row.
+function RANK:BindUserRow(row, userData)
+    row.userData = userData
+    row.card.userData = userData
+
+    local pPlayer = DPlayerUtil:GetBySteamID64(userData.steamID64)
+    row.card.isOnline = _IsValid(pPlayer)
+    row.actionButton:SetVisible(self._canEditRanks)
+end
+
+-- User list page and initial data request
+function RANK:UsersList()
+    local userPanel = DCustomUtils(self.tabs)
+    self.tabs:AddTab(userPanel, DBase:L('players'))
+
+    local scroll = DBase.CreateUIScroll(userPanel)
+    scroll:Pin()
+    scroll:SetVirtualized(true, {
+        rowHeight = CONSTANTS.USER_ROW_HEIGHT,
+        overscan = 3,
+        createRow = function(canvas)
+            return self:CreateUserRow(canvas)
+        end,
+        bindRow = function(row, userData)
+            self:BindUserRow(row, userData)
+        end,
+        unbindRow = function(row)
+            row.userData = nil
+            if _IsValid(row.card) then
+                row.card.userData = nil
+                row.card.isOnline = false
+            end
         end
     })
 
-    -- Scroll for users
-    local scroll = DCustomUtils(userPanel, 'DanLib.UI.Scroll')
-    scroll:Pin(nil, 6)
-
     self.userList = { }
+    self._sortedUserData = nil
+    self._sortedUserRows = nil
     self.userScroll = scroll
     self.lastRankData = { }
 
@@ -658,148 +816,70 @@ function RANK:UsersList()
     DNet:Open('DanLib.RequestRankData'):Up()
 end
 
---- Updating the user list
+-- Updating the user list
 function RANK:UpdateUserList(scroll, allRankData)
-    -- Cleaning old items
-    for _, user in _ipairs(self.userList) do
-        if _IsValid(user) then
-            user:Remove()
+    if (not _IsValid(scroll)) then
+        return
+    end
+
+    allRankData = allRankData or { }
+    local sortedUserRows = self._sortedUserRows
+    if (not sortedUserRows or self._sortedUserData ~= allRankData) then
+        sortedUserRows = { }
+        local ranks = DanLib.ConfigMeta.BASE:GetValue('Ranks') or { }
+        local undefinedName = DBase:L('Undefined')
+        local fallbackRankName = DBase:L('#rank.member.fallback')
+
+        for steamID64, data in _pairs(allRankData) do
+            local name = steamworks.GetPlayerName(steamID64) or undefinedName
+            local steamID = DNetworkUtil:SteamIDFrom64(steamID64) or ''
+            local rankID = data.Rank or 'rank_member'
+            local rankData = ranks[rankID]
+            local rankName = rankData and rankData.Name or fallbackRankName
+            local displayName = (name and name ~= '') and name or 'BOT'
+
+            sortedUserRows[#sortedUserRows + 1] = {
+                steamID64 = steamID64,
+                steamID = steamID,
+                steamIDText = 'SteamID: ' .. steamID,
+                time = data.Time or 0,
+                rankID = rankID,
+                rankName = rankName,
+                rankColor = rankData and rankData.Color or DEFAULT_RANK_COLOR,
+                rankStatus = DBase:L('#rank.status.rank', { rank = rankName }),
+                name = displayName,
+                searchName = _stringLower(name or ''),
+                searchSteamID = _stringLower(steamID),
+                searchSteamID64 = _stringLower(steamID64),
+                searchRankName = _stringLower(rankName),
+                searchRankID = _stringLower(rankID)
+            }
         end
-    end
 
-    self.userList = { }
+        DTable:Sort(sortedUserRows, function(a, b)
+            return a.time > b.time
+        end)
 
-    -- Sorting users
-    local sortedUsers = { }
-    for steamID64, data in _pairs(allRankData) do
-        DTable:Add(sortedUsers, {
-            steamID64 = steamID64,
-            data = data,
-            time = data.Time or 0
-        })
+        self._sortedUserData = allRankData
+        self._sortedUserRows = sortedUserRows
     end
-    
-    DTable:Sort(sortedUsers, function(a, b)
-        return (a.time or 0) > (b.time or 0)
-    end)
 
     local searchQuery = self.searchQuery or ''
-    local ranks = DanLib.ConfigMeta.BASE:GetValue('Ranks') or { }
-
-    -- Displaying users
-    for _, userData in _ipairs(sortedUsers) do
-        local steamID64 = userData.steamID64
-        local data = userData.data
-        
-        local pPlayer = DPlayerUtil:GetBySteamID64(steamID64)
-        local isOnline = _IsValid(pPlayer)
-        
-        local name = steamworks.GetPlayerName(steamID64) or 'Unknown'
-        local steamID = DNetworkUtil:SteamIDFrom64(steamID64) or ''
-        
-        -- Filtering by search
-        if searchQuery ~= '' then
-            local nameMatch = _stringFind(_stringLower(name), searchQuery, 1, true)
-            local steamIDMatch = _stringFind(_stringLower(steamID), searchQuery, 1, true)
-            local steamID64Match = _stringFind(steamID64, searchQuery, 1, true)
-            
-            if (not nameMatch and not steamIDMatch and not steamID64Match) then
-                continue
+    local visibleRows = sortedUserRows
+    if (searchQuery ~= '') then
+        visibleRows = { }
+        for i = 1, #sortedUserRows do
+            local userData = sortedUserRows[i]
+            if (_stringFind(userData.searchName, searchQuery, 1, true) or _stringFind(userData.searchSteamID, searchQuery, 1, true) or _stringFind(userData.searchSteamID64, searchQuery, 1, true) or _stringFind(userData.searchRankName, searchQuery, 1, true) or _stringFind(userData.searchRankID, searchQuery, 1, true)) then
+                visibleRows[#visibleRows + 1] = userData
             end
         end
-        
-        local rankID = data.Rank or 'rank_member'
-        local rankData = ranks[rankID]
-        local rankName = rankData and rankData.Name or 'Member'
-        local rankColor = rankData and rankData.Color or Color(255, 255, 255)
-
-        -- Set default value for name if it is empty or equal to nil
-        -- Or 'Unknown', depending on your preference
-        name = (name and name ~= '') and name or 'BOT'
-        
-        -- Creating a User Panel
-        local userPanel = DCustomUtils(scroll)
-        userPanel:PinMargin(TOP, nil, nil, 4, 8)
-        userPanel:ApplyBackground(DBase:Theme('secondary_dark'), 6)
-        userPanel:SetTall(60)
-        userPanel:ApplyEvent(nil, function(sl, w, h)
-            -- Online Status
-            local statusColor = isOnline and Color(76, 175, 80) or Color(158, 158, 158)
-            draw.RoundedBox(8, 8, h / 2 - 4, 8, 8, statusColor)
-            
-            -- Name and information
-            DUtils:DrawDualText(24, h / 2 - 10, name, 'danlib_font_18', Color(255, 255, 255), 'Rank: ' .. rankName, 'danlib_font_16', rankColor, TEXT_ALIGN_LEFT, nil, w - 100)
-            _drawSimpleText('SteamID: ' .. steamID, 'danlib_font_14', 24, h / 2 + 14, DBase:Theme('text', 150), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        end)
-        
-        -- Action button (if you have rights)
-        if DBase.HasPermission(LocalPlayer(), 'EditRanks') then
-            local size = CONSTANTS.BUTTON_SIZE
-            local topMargin = (60 - size) / 2
-            
-            DBase.CreateUIButton(userPanel, {
-                dock_indent = { RIGHT, nil, topMargin, topMargin, topMargin },
-                wide = size,
-                icon = { DMaterial['Edit'] },
-                tooltip = { 'Edit User', nil, nil, TOP },
-                click = function(sl)
-                    if self:CheckAccess() then
-                        return
-                    end
-
-                    local context = DBase:UIContextMenu(self)
-                    context:Option(DBase:L('#rank.copy.name'), nil, nil, function()
-                        DBase:ClipboardText(rankName)
-                    end)
-                    context:Option(DBase:L('#copy_id'), nil, nil, function()
-                        DBase:ClipboardText(steamID64)
-                    end)
-                    context:Option('Copy SteamID', nil, nil, function()
-                        DBase:ClipboardText(steamID)
-                    end)
-                    
-                    -- Change the rank (for online and offline)
-                    context:Option(DBase:L('#edit.rank'), nil, nil, function()
-                        local options = { }
-                        for k, v in _pairs(ranks or { }) do
-                            options[k] = v.Name
-                        end
-
-                        DBase:ComboRequestPopup(DBase:L('#rank.list'), DBase:L('#select.assign.rank'), options, rankName, nil, function(value, selectedRankID)
-                            if self:CanEditRank(selectedRankID) then
-                                return
-                            end
-                            
-                            if isOnline then
-                                DNet:Open('DanLib.NetSetRank')
-                                    :Ent(pPlayer)
-                                    :Str(selectedRankID)
-                                    :Up()
-                            else
-                                DNet:Open('DanLib.NetSetOfflineRank')
-                                    :Str(steamID64)
-                                    :Str(selectedRankID)
-                                    :Up()
-                            end
-                        end)
-                    end)
-                    
-                    -- Delete data (offline only)
-                    if (not isOnline) then
-                        context:Option('Delete Player Data', DBase:GetColor('Red'), DMaterial['Delete'], function()
-                            DBase:QueriesPopup('DELETION', 'Are you sure you want to delete data for ' .. name .. '?', nil, function()
-                                DNet:Open('DanLib.NetDeleteOfflinePlayer'):Str(steamID64):Up()
-                            end)
-                        end)
-                    end
-                    
-                    context:Open()
-                end
-            })
-        end
-        
-        DTable:Add(self.userList, userPanel)
     end
+
+    self._canEditRanks = DBase.HasPermission(LocalPlayer(), 'EditRanks')
+    self.userList = visibleRows
+    self.userResultCount = #visibleRows
+    scroll:SetVirtualItems(visibleRows)
 end
 
 RANK:SetBase('DanLib.UI.PopupBasis')

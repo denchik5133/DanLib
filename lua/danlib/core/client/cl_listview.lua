@@ -2,13 +2,13 @@
  *   @addon         DanLib
  *   @component     UI ListView
  *   @license       MIT License
- *   @version       1.2.1
+ *   @version       1.2.2
  *   @release_date  01/24/2025
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Advanced data table component for DanLib featuring sortable columns,
@@ -34,11 +34,6 @@
  *                  list:SortByColumn(index, desc) - Sort by column
  *                  list.OnRowSelected(line, selected) - Selection callback
  *                  list.OnRowRightClick(line) - Right-click callback
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -49,11 +44,10 @@ local DUtils = DanLib.Utils
 local DCustomUtils = DanLib.CustomUtils.Create
 
 -- Cache
-local math = math
 local _min = math.min
+local _max = math.max
 local _Clamp = math.Clamp
 local _random = math.random
-local string = string
 local _sub = string.sub
 local _len = string.len
 local _lower = string.lower
@@ -61,6 +55,7 @@ local _format = string.format
 local _IsValid = IsValid
 local _Color = Color
 local _type = type
+local _CurTime = CurTime
 local _tostring = tostring
 local _tonumber = tonumber
 local _ipairs = ipairs
@@ -68,6 +63,23 @@ local _drawSimpleText = draw.SimpleText
 
 
 local LISTVIEW = DanLib.UiPanel()
+
+--- Reuses truncated text until its source, width, or font changes.
+-- @internal Avoids recalculating cell/header text on every Paint call.
+local function GetCachedTruncatedText(cache, text, width, font)
+    if (cache and cache.Text == text and cache.Width == width and cache.Font == font) then
+        return cache.Value, cache
+    end
+
+    cache = {
+        Text = text,
+        Width = width,
+        Font = font,
+        Value = DUtils:TruncatedText(width, text, font)
+    }
+
+    return cache.Value, cache
+end
 
 --- Handles dynamic right margin when scrollbar visibility changes.
 -- Adds 4px spacing when scrollbar is visible to prevent content overlap.
@@ -92,12 +104,12 @@ end
 -- @internal Performance optimization - skip Paint for invisible lines
 function LISTVIEW:IsLineVisible(line)
     if (not self.ScrollPanel) then
-    	return true
+        return true
     end
     
     local vbar = self.ScrollPanel:GetVBar()
     if (not vbar:IsVisible()) then
-    	return true 
+        return true 
     end
     
     local scrollOffset = vbar:GetScroll()
@@ -142,7 +154,6 @@ local function LinePaint(sl, w, h)
     -- Hover with animation
     if (sl.alpha and sl.alpha > 0 and not sl.Selected) then
         local hoverAlpha = (sl.alpha / 100) * 50
-        
         if isLast then
             DUtils:DrawRoundedBottomBox(0, 0, w, h, DBase:Theme('button_hovered', hoverAlpha))
         else
@@ -179,8 +190,8 @@ local function LineMousePressed(sl, keyCode)
     
     if (keyCode == MOUSE_LEFT) then
         -- Double-click detection
-        local clickTime = CurTime()
-        if sl._lastClickTime and (clickTime - sl._lastClickTime) < 0.3 then
+        local clickTime = _CurTime()
+        if (sl._lastClickTime and (clickTime - sl._lastClickTime) < 0.3) then
             if listView.DoDoubleClick then
                 listView:DoDoubleClick(sl)
             end
@@ -201,7 +212,7 @@ end
 -- @param sl (Panel): Line panel instance
 -- @internal Shared handler attached to line:ApplyEvent('Think')
 local function LineThink(sl)
-    if (#sl.Cells == 0) then
+    if (#sl.Cells == 0 and #sl.ListView.Columns > 0) then
         sl.ListView:CreateLineCells(sl)
     end
 end
@@ -225,6 +236,7 @@ function LISTVIEW:Init()
     self.MultiSelect = false
     self.AutoWidthColumns = { }
     self.AlternatingRows = true
+    self._CellsDirty = false
     
     -- Header
     self.Header = DCustomUtils(self)
@@ -233,9 +245,8 @@ function LISTVIEW:Init()
     self.Header.ListView = self
     
     -- Scroll
-    self.ScrollPanel = DCustomUtils(self, 'DanLib.UI.Scroll')
-    self.ScrollPanel:Dock(FILL)
-    self.ScrollPanel:DockMargin(0, DBase:Scale(1), 0, 0)
+    self.ScrollPanel = DBase.CreateUIScroll(self)
+    self.ScrollPanel:PinMargin(nil, nil, DBase:Scale(1))
     
     local vbar = self.ScrollPanel:GetVBar()
     vbar:SetWide(DBase:Scale(8))
@@ -296,6 +307,8 @@ function LISTVIEW:AddColumn(name, options)
     end
     
     DTable:Add(self.Columns, column)
+    self._CellsDirty = true
+    self:InvalidateLayout()
     return column
 end
 
@@ -312,15 +325,16 @@ end
 function LISTVIEW:SetColumnWidth(columnIndex, width)
     local column = self.Columns[columnIndex]
     if (not column) then
-    	return
+        return
     end
     
     column.Width = width
     column.IsAutoWidth = false  -- Disable auto-width
+    self._CellsDirty = true
     
     -- Remove from auto-width tracking
-    for i, col in ipairs(self.AutoWidthColumns) do
-        if col == column then
+    for i, col in _ipairs(self.AutoWidthColumns) do
+        if (col == column) then
             DTable:Remove(self.AutoWidthColumns, i)
             break
         end
@@ -342,6 +356,19 @@ end
 function LISTVIEW:ClearColumns()
     self.Columns = { }
     self.AutoWidthColumns = { }
+
+    for _, line in _ipairs(self.Lines) do
+        for _, cell in _ipairs(line.Cells) do
+            if _IsValid(cell) then
+                cell:Remove()
+            end
+        end
+
+        line.Cells = { }
+    end
+
+    self._CellsDirty = false
+    self:InvalidateLayout()
 end
 
 --- Calculates and distributes width for auto-sized columns.
@@ -362,11 +389,15 @@ function LISTVIEW:CalculateColumnWidths()
     -- Distribute remaining width among auto-width columns
     local autoWidthCount = #self.AutoWidthColumns
     if (autoWidthCount > 0) then
-        local remainingWidth = totalWidth - usedWidth
+        local remainingWidth = _max(0, totalWidth - usedWidth)
         local widthPerColumn = remainingWidth / autoWidthCount
         
         for _, col in _ipairs(self.AutoWidthColumns) do
-            col.Width = _Clamp(widthPerColumn, col.MinWidth, col.MaxWidth)
+            local width = _Clamp(widthPerColumn, col.MinWidth, col.MaxWidth)
+            if (col.Width ~= width) then
+                col.Width = width
+                self._CellsDirty = true
+            end
         end
     end
 end
@@ -379,6 +410,8 @@ function LISTVIEW:UpdateLineStates()
     
     for i, line in _ipairs(self.Lines) do
         line.IsLast = (i == lineCount)
+        line.VisualIndex = i
+        line:SetZPos(i)
     end
 end
 
@@ -393,7 +426,7 @@ end
 --   - DataLower (table): Cached lowercase strings for sorting
 -- @usage list:AddLine('ID123', 'John Doe', {status = 'active'}, 25)
 function LISTVIEW:AddLine(...)
-    local data = {...}
+    local data = { ... }
     
     local line = DCustomUtils(self.ScrollPanel:GetCanvas())
     line:PinMargin(TOP, nil, nil, nil, DBase:Scale(1))
@@ -401,6 +434,7 @@ function LISTVIEW:AddLine(...)
     line:SetCursor('hand')
     
     line.Data = data
+    line.TextCache = { }
     line.ListView = self
     line.Cells = { }
     line.Selected = false
@@ -436,28 +470,40 @@ end
 -- @internal Called automatically on first Think() event
 function LISTVIEW:CreateLineCells(line)
     local xOffset = self.Padding
-    
+
+    -- Keep existing row panels in sync when columns are added or removed.
+    for i = #line.Cells, #self.Columns + 1, -1 do
+        local cell = line.Cells[i]
+        if _IsValid(cell) then
+            cell:Remove()
+        end
+        line.Cells[i] = nil
+    end
+
     for i = 1, #self.Columns do
         local col = self.Columns[i]
-        local cell = DCustomUtils(line)
-        
-        cell:SetMouseInputEnabled(false)
-        
-        cell.ColumnIndex = i
-        cell.Line = line
-        
-        cell:SetPos(xOffset, 0)
-        cell:SetSize(col.Width, self.LineHeight)
-        
-        -- Render custom content ONCE
-        if col.Render then
-            local cellData = line.Data[i]
-            col.Render(line, cell, cellData)
-            cell:SetMouseInputEnabled(true)
+        local columnWidth = col.Width or col.MinWidth
+        local cell = line.Cells[i]
+
+        if (not _IsValid(cell)) then
+            cell = DCustomUtils(line)
+            line.Cells[i] = cell
+            cell:SetMouseInputEnabled(false)
+            cell.ColumnIndex = i
+            cell.Line = line
+            cell:SetPos(xOffset, 0)
+            cell:SetSize(columnWidth, self.LineHeight)
+
+            -- Render custom content once when the cell is created.
+            if col.Render then
+                col.Render(line, cell, line.Data[i])
+                cell:SetMouseInputEnabled(true)
+            end
         end
-        
-        DTable:Add(line.Cells, cell)
-        xOffset = xOffset + col.Width
+
+        cell:SetPos(xOffset, 0)
+        cell:SetSize(columnWidth, self.LineHeight)
+        xOffset = xOffset + columnWidth
     end
 end
 
@@ -477,7 +523,8 @@ function LISTVIEW:RenderLine(line, w, h)
             local text = _tostring(cellData)
             
             if column.Truncate then
-                text = DUtils:TruncatedText(column.Width - DBase:Scale(10), text, column.Font)
+                local maxWidth = column.Width - DBase:Scale(10)
+                text, line.TextCache[i] = GetCachedTruncatedText(line.TextCache[i], text, maxWidth, column.Font)
             end
             
             local textX = xOffset + DBase:Scale(5)
@@ -514,6 +561,15 @@ function LISTVIEW:RemoveLine(line)
     for i, l in _ipairs(self.Lines) do
         if l == line then
             DTable:Remove(self.Lines, i)
+            l.Selected = false
+
+            for selectedIndex, selectedLine in _ipairs(self.SelectedLines) do
+                if (selectedLine == l) then
+                    DTable:Remove(self.SelectedLines, selectedIndex)
+                    break
+                end
+            end
+
             if _IsValid(l) then
                 l:Remove()
             end
@@ -529,6 +585,7 @@ end
 function LISTVIEW:Clear()
     for _, line in _ipairs(self.Lines) do
         if _IsValid(line) then
+            line.Selected = false
             line:Remove()
         end
     end
@@ -546,8 +603,8 @@ end
 -- @param line (Panel): Line panel to select
 -- @param forceSelection (boolean): If true, selects even if already selected
 function LISTVIEW:SelectItem(line, forceSelection)
-    if (not IsValid(line)) then
-    	return
+    if (not _IsValid(line)) then
+        return
     end
     
     if (not self.MultiSelect) then
@@ -556,7 +613,18 @@ function LISTVIEW:SelectItem(line, forceSelection)
     
     if (forceSelection or not line.Selected) then
         line.Selected = true
-        DTable:Add(self.SelectedLines, line)
+
+        local alreadySelected = false
+        for _, selectedLine in _ipairs(self.SelectedLines) do
+            if (selectedLine == line) then
+                alreadySelected = true
+                break
+            end
+        end
+
+        if (not alreadySelected) then
+            DTable:Add(self.SelectedLines, line)
+        end
         
         if self.OnRowSelected then
             self:OnRowSelected(line, true)
@@ -630,73 +698,74 @@ function LISTVIEW:SortByColumn(columnIndex, descending)
         return
     end
     
+    descending = (descending == true)
     self.SortColumn = columnIndex
     self.SortDescending = descending
-    
-    DTable:Sort(self.Lines, function(a, b)
-        local valA = a.Data[columnIndex]
-        local valB = b.Data[columnIndex]
-        
-        -- Handle nil values first
-        if (valA == nil and valB == nil) then
-            return false
-        elseif (valA == nil) then
-            return not descending -- nil values go to end
-        elseif (valB == nil) then
-            return descending
-        end
-        
-        -- Handle tables - maintain original order
-        if (_type(valA) == 'table' or _type(valB) == 'table') then
-            return false
-        end
-        
-        -- Try numeric comparison first
-        local numA = _tonumber(valA)
-        local numB = _tonumber(valB)
-        
-        if (numA and numB) then
-            if descending then
-                return numA > numB
-            else
-                return numA < numB
-            end
-        end
-        
-        -- String comparison with cached lowercase
-        if (_type(valA) == 'string' and _type(valB) == 'string') then
-            local lowerA = a.DataLower[columnIndex]
-            local lowerB = b.DataLower[columnIndex]
-            
-            -- Use cached values if available, otherwise fallback to original
-            lowerA = lowerA or _lower(valA)
-            lowerB = lowerB or _lower(valB)
-            
-            if descending then
-                return lowerA > lowerB
-            else
-                return lowerA < lowerB
-            end
-        end
-        
-        -- Mixed types - convert to string and compare
-        local strA = _tostring(valA)
-        local strB = _tostring(valB)
-        
-        if descending then
-            return strA > strB
-        else
-            return strA < strB
-        end
-    end)
-    
-    -- Update VisualIndex and IsLast after sorting
+
+    -- Build sort keys once instead of converting values inside every comparator
+    -- call. A category gives mixed data types a deterministic, transitive order.
+    local sortedLines = { }
     for i, line in _ipairs(self.Lines) do
-        line.VisualIndex = i
-        line:SetZPos(i)
+        local value = line.Data[columnIndex]
+        local sortKey = {
+            Line = line,
+            OriginalIndex = i,
+            Category = 4,
+            Value = ''
+        }
+
+        if (value ~= nil) then
+            local numberValue = _tonumber(value)
+            if (numberValue ~= nil) then
+                sortKey.Category = 1
+                sortKey.Value = numberValue
+            elseif (_type(value) == 'string') then
+                sortKey.Category = 2
+                local lowerValue = _lower(value)
+                line.DataLower[columnIndex] = lowerValue
+                sortKey.Value = lowerValue
+            else
+                sortKey.Category = 3
+                sortKey.Value = _tostring(value)
+            end
+        end
+
+        sortedLines[i] = sortKey
+    end
+
+    DTable:Sort(sortedLines, function(a, b)
+        -- Keep missing values at the end for both sort directions.
+        if (a.Category == 4 or b.Category == 4) then
+            if (a.Category == b.Category) then
+                return a.OriginalIndex < b.OriginalIndex
+            end
+
+            return b.Category == 4
+        end
+
+        if (a.Category ~= b.Category) then
+            if descending then
+                return a.Category > b.Category
+            end
+            return a.Category < b.Category
+        end
+
+        if (a.Value == b.Value) then
+            return a.OriginalIndex < b.OriginalIndex
+        end
+
+        if descending then
+            return a.Value > b.Value
+        end
+
+        return a.Value < b.Value
+    end)
+
+    for i, entry in _ipairs(sortedLines) do
+        self.Lines[i] = entry.Line
     end
     
-    -- Update IsLast flags after sort
+    -- Refresh cached visual positions and rounded-row state.
     self:UpdateLineStates()
 end
 
@@ -707,6 +776,13 @@ end
 -- @internal Called automatically by panel system
 function LISTVIEW:PerformLayout(w, h)
     self:CalculateColumnWidths()
+
+    if (self._CellsDirty) then
+        for _, line in _ipairs(self.Lines) do
+            self:CreateLineCells(line)
+        end
+        self._CellsDirty = false
+    end
     
     if (not self.HeaderSetup) then
         self:SetupHeader()
@@ -740,7 +816,9 @@ function LISTVIEW:SetupHeader()
             if column.HeaderRender then
                 column.HeaderRender(sl, xOffset, 0, column.Width, h, column)
             else
-                local headerText = DUtils:TruncatedText(column.Width - DBase:Scale(20), column.Name, 'danlib_font_18')
+                local maxWidth = column.Width - DBase:Scale(20)
+                local headerText
+                headerText, column._HeaderTextCache = GetCachedTruncatedText(column._HeaderTextCache, column.Name, maxWidth, 'danlib_font_16')
                 local textX = xOffset + DBase:Scale(5)
                 local align = column.Align
                 
@@ -750,7 +828,7 @@ function LISTVIEW:SetupHeader()
                     textX = xOffset + column.Width - DBase:Scale(5)
                 end
                 
-                _drawSimpleText(headerText, 'danlib_font_18', textX, h / 2, DBase:Theme('text'), align, TEXT_ALIGN_CENTER)
+                _drawSimpleText(headerText, 'danlib_font_16', textX, h / 2, DBase:Theme('text'), align, TEXT_ALIGN_CENTER)
             end
             
             xOffset = xOffset + column.Width
@@ -841,6 +919,11 @@ function LISTVIEW:SetLineHeight(height)
     self.LineHeight = DBase:Scale(height)
     for _, line in _ipairs(self.Lines) do
         line:SetTall(self.LineHeight)
+        for _, cell in _ipairs(line.Cells) do
+            if _IsValid(cell) then
+                cell:SetTall(self.LineHeight)
+            end
+        end
     end
 end
 
@@ -852,174 +935,3 @@ function LISTVIEW:SetHeaderHeight(height)
 end
 
 LISTVIEW:Register('DanLib.UI.ListView')
-
-
-
-
-
-
--- A simple example
-local function ListView()
-    if _IsValid(DanLib.ListView) then
-        DanLib.ListView:Remove()
-    end
-
-    local frame = DBase.CreateUIFrame()
-    frame:SetSize(1000, 600)
-    frame:SetTitle('A data view with rows and columns.')
-    frame:Center()
-    frame:MakePopup()
-    DanLib.ListView = frame
-
-    local list = DCustomUtils(frame, 'DanLib.UI.ListView')
-    list:Pin(FILL, 10)
-    -- list:SetHideHeaders(true)
-
-    -- Fixed-width columns
-    list:AddColumn('ID', {
-        width = DBase:Scale(130),
-        font = 'danlib_font_16'
-    })
-
-    list:AddColumn('Reporter', {
-        width = DBase:Scale(220),
-        sortable = true,
-        render = function(line, cell, data)
-            if (not data) then
-            	return
-            end
-            
-            -- Create an avatar ONCE
-            if (not cell.Avatar) then
-                cell.Avatar = DCustomUtils(cell)
-                cell.Avatar:ApplyAvatar() -- rounded
-                cell.Avatar:SetSteamID(data.sid64, 32)
-                cell.Avatar:SetSize(32, 32)
-                cell:ApplyEvent('PerformLayout', function(sl)
-			        cell.Avatar:SetPos(0, (sl:GetTall() - cell.Avatar:GetTall()) / 2)
-			    end)
-            end
-            
-            -- Text
-            cell:ApplyEvent(nil, function(sl, w, h)
-                _drawSimpleText(data.name, 'danlib_font_16', 40, h/2 - 8, DBase:Theme('title'), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-                _drawSimpleText(data.steamid, 'danlib_font_14', 40, h/2 + 8, DBase:Theme('text'), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-            end)
-        end
-    })
-
-    list:AddColumn('Reported', {
-        width = DBase:Scale(200),
-        sortable = true,
-        render = function(line, cell, data)
-            if (not data or cell.Created) then
-            	return
-            end
-
-            cell.Created = true
-            cell:ApplyEvent(nil, function(sl, w, h)
-                DUtils:DrawRoundedBox(0, 6, 26, 26, _Color(200, 50, 50))
-                _drawSimpleText(_tostring(data.count or '?'), 'danlib_font_14', 14, h / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-                _drawSimpleText(data.name, 'danlib_font_16', 32, h/2 - 8, DBase:Theme('title'), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-                _drawSimpleText(data.steamid, 'danlib_font_14', 32, h/2 + 8, DBase:Theme('text'), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-            end)
-        end
-    })
-
-    list:AddColumn('Reason', {
-        width = DBase:Scale(180),
-        sortable = true,
-        font = 'danlib_font_16'
-    })
-
-    list:AddColumn('Waiting Time', {
-        width = DBase:Scale(140),
-        sortable = true,
-        align = TEXT_ALIGN_CENTER,
-    })
-
-    list:AddColumn('Status', {
-        align = TEXT_ALIGN_CENTER,
-        render = function(line, cell, status)
-            if (not status or cell.Created) then
-            	return
-            end
-
-            cell.Created = true
-            cell:ApplyEvent(nil, function(sl, w, h)
-                local colors = {
-                    ['Active'] = DBase:Theme('decor'),
-                    ['Closed'] = _Color(100, 100, 100),
-                    ['Punished'] = _Color(200, 50, 50)
-                }
-                
-                local col = colors[status] or _Color(100, 100, 100)
-                local badgeW = _min(w - 20, DBase:Scale(90))
-                DUtils:DrawRoundedBox((w - badgeW)/2, h/2 - 12, badgeW, 24, col)
-                _drawSimpleText(status, 'danlib_font_16', w/2, h/2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-            end)
-        end
-    })
-
-    list:AddColumn('Actions', {
-        render = function(line, cell, data)
-            -- We create the buttons ONCE
-            if (not cell.ViewBtn) then
-                cell.ViewBtn = DBase.CreateUIButton(cell, {
-                    icon = { Material('icon16/eye.png'), color_white, 16 },
-                    size = { 28, 28 },
-                    pos = { 2, 4 },
-                    sound = false,
-                    click = function()
-                        print('View:', line.Data[1])
-                    end
-                })
-            end
-            
-            if (not cell.MenuBtn) then
-                cell.MenuBtn = DBase.CreateUIButton(cell, {
-                    text = {'•••', 'danlib_font_20'},
-                    size = { 28, 28 },
-                    pos = { 36, 4 },
-                    sound = false,
-                    click = function()
-                        print('Menu:', line.Data[1])
-                    end
-                })
-            end
-        end
-    })
-
-    -- A simple random option
-	local names = { 'CastleKeeper', 'PlayerOne', 'ShadowHunter', 'NightWolf', 'DragonSlayer', 'PhoenixRising', 'IceQueen', 'ThunderBolt', 'StarGazer', 'MoonWalker' }
-	local reasons = { 'Exploiting', 'NLR', 'RDM', 'FailRP', 'Mic Spam', 'Aimbot', 'Prop Block', 'AFK Farm', 'Metagaming', 'Trolling' }
-	local statuses = { 'Active', 'Closed', 'Punished' }
-
-	for i = 1, 20 do
-	    list:AddLine('17639858680' .. _format('%03d', i),
-	        {
-	            name = names[_random(#names)],
-	            steamid = _format('STEAM_0:%d:%d', i % 2, 100000 + i * 1000),
-	            sid64 = '765611' .. _format('%011d', 98000000 + i * 10000)
-	        },
-	        {
-	            name = names[_random(#names)],
-	            steamid = _format('STEAM_0:%d:%d', (i+1) % 2, 200000 + i * 2000),
-	            count = _random(1, 8)
-	        },
-	        reasons[_random(#reasons)],
-	        _format('%dm %02ds', _random(2, 28), _random(10, 59)),
-	        statuses[(i % 3) + 1]
-	    )
-	end
-
-    -- Callbacks
-    list:ApplyEvent('OnRowSelected', function(sl, line, selected)
-        print('Selected:', line.Data[1], selected)
-    end)
-    
-    list:ApplyEvent('OnRowSelected', function(sl, line)
-        print('Right clicked:', line.Data[1])
-    end)
-end
--- ListView()

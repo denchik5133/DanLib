@@ -2,20 +2,17 @@
  *   @addon         DanLib
  *   @component     Languages Russian
  *   @license       MIT License
- *   @version       1.6.1
+ *   @version       2.0.0
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
@@ -23,15 +20,27 @@
 
 
 local RUSSIAN = {
+    -- Main pages and navigation
     ['#modules'] = 'Модули',
     ['#modules.description'] = 'Отображает все активные модули на сервере.',
     ['#modules.version'] = 'Версия модуля: {version}',
+    ['#modules.back'] = 'Вернутся к модулям',
 
     ['#settings'] = 'Настройки',
     ['#settings.description'] = 'Доступные модули. Настройте конфигурацию по своему вкусу',
+    ['#settings.search.modules'] = 'Поиск модулей и настроек',
+    ['#settings.search.empty'] = 'По вашему запросу ничего не найдено',
+    ['#module.author'] = 'Автор',
+    ['#module.steamid64'] = 'SteamID64',
+    ['#module.latest.version'] = 'Актуальная версия',
+    ['#module.right.click.hint'] = 'Нажмите правой кнопкой по вкладке, чтобы открыть сведения о модуле.',
 
     ['#chat.commands'] = 'Команды чата',
-    ['#chat.commands.description'] = 'Отображает все команды чата, зарегистрированные DanLib.',
+    ['#chat.commands.description'] = 'Доступные вам команды. Поиск по названию или описанию.',
+    ['#command.access.public'] = 'Доступно всем',
+    ['#command.access.label'] = 'Требуется: {access}',
+    ['#command.none.available'] = 'Для вашей учетной записи нет доступных команд.',
+    ['#command.search.empty'] = 'По этому запросу доступные команды не найдены.',
 
     ['#profile'] = 'Профиль',
     ['#help'] = 'Помощь',
@@ -39,18 +48,174 @@ local RUSSIAN = {
     ['#credits'] = 'Кредиты',
     ['#credits.description'] = 'Здесь перечислены те, кто принимал участие в разработке.',
 
-    ['#permission'] = 'Разрешение',
+    ['#permission'] = 'Права доступа',
     ['#permission.description'] = 'Список прав CAMI, которые были зарегистрированы базой или модулями.',
 
-    ['#tutorial'] = 'Учебное пособие',
-    ['#tutorial.description'] = '',
-    ['#tutorial.reset'] = 'СБРОС TUTORIAL',
-    ['#tutorial.reset.description'] = 'Вы действительно хотите сбросить tutorial и начать все сначала?',
+    -- Tutorial
+    ['#tutorial'] = 'Обучение',
+    ['#tutorial.description'] = 'Знакомство с основными возможностями DanLib.',
+    ['#tutorial.reset'] = 'СБРОСИТЬ ОБУЧЕНИЕ',
+    ['#tutorial.reset.description'] = 'Вы действительно хотите сбросить обучение и начать заново?',
+    ['#tutorial.skip'] = 'Пропустить',
+    ['#tutorial.skip.confirm.title'] = 'ПРОПУСТИТЬ ОБУЧЕНИЕ?',
+    ['#tutorial.skip.confirm.description'] = 'Вы уверены, что хотите пропустить обучение? Оно будет отмечено как завершённое, но позже его можно запустить снова через раздел «Помощь».',
     ['#tutorial.welcome'] = '{color: 220, 221, 225}Добро пожаловать{/color:} {color: 0, 151, 230}{player_name}{/color:}{color: 220, 221, 225}!{/color:}',
     ['#tutorial.welcome.page1'] = '{color: 0, 151, 230}Что{/color:} {color: 220, 221, 225}это?{/color:}',
     ['#tutorial.welcome.page2'] = '{color: 220, 221, 225}Каковы{/color:} {color: 239, 211, 52}особенности{/color:}{color: 220, 221, 225}?{/color:}',
     ['#tutorial.welcome.page3'] = '{color: 220, 221, 225}Как{/color:} {color: 154, 205, 50}открыть{/color:} {color: 220, 221, 225}меню?{/color:}',
 
+    -- Интерактивный мастер первого запуска
+    ['#dashboard'] = 'Панель управления',
+    ['#welcome.button.skip'] = 'Пропустить обучение',
+    ['#welcome.button.start'] = 'Начать',
+    ['#welcome.button.finish'] = 'Применить и завершить',
+    ['#welcome.progress'] = 'ШАГ {current} ИЗ {total}',
+    ['#welcome.language.percent'] = '{language} — переведено на {percent}%',
+    ['#welcome.step1.title'] = 'Добро пожаловать, {color:255,165,0}{player_name}{/color}',
+    ['#welcome.step1.line1'] = 'Настроим параметры DanLib для этого сервера.',
+    ['#welcome.step1.line2'] = '{color:67,156,242}Краткое руководство{/color:}',
+    ['#welcome.step1.line3'] = '  • Выберите язык интерфейса и тему оформления',
+    ['#welcome.step1.line4'] = '  • Подтвердите интеграцию с игровым режимом',
+    ['#welcome.step1.line5'] = '  • Узнайте, где находятся настройки и инструменты',
+    ['#welcome.step1.line6'] = 'Выбранные параметры сохранятся после нажатия «Применить и завершить».',
+    ['#welcome.step1.line7'] = 'Нажмите «Назад», чтобы проверить выбор, или «Пропустить», чтобы закрыть мастер без сохранения.',
+    ['#welcome.step1.line8'] = '{color:113,128,147}Это займёт около 3 минут. Позже параметры можно изменить в настройках.{/color:}',
+    ['#welcome.step2.title'] = 'О библиотеке {color:76,175,80}DanLib{/color}',
+    ['#welcome.step2.line1'] = 'Разработкой DanLib занимается DDI Scripts. Используйте ссылки ниже, чтобы следить за обновлениями и получать помощь.',
+    ['#welcome.step2.line2'] = '{color:113,128,147}В этом блоке показана установленная версия и недавно проверенный выпуск.{/color:}',
+    ['#welcome.step2.line3'] = '{color:113,128,147}Если проверить обновления не удалось, мастер всё равно работает. Попробуйте позже.{/color:}',
+    ['#welcome.step3.title'] = 'Выберите {color:67,156,242}язык{/color:} интерфейса',
+    ['#welcome.step3.line1'] = 'Выберите язык меню и подписей DanLib.',
+    ['#welcome.step3.line2'] = 'Процент показывает примерную долю переведённых строк, а не качество перевода.',
+    ['#welcome.step3.line3'] = '{color:113,128,147}Выбор сохранится вместе с остальными параметрами на последнем шаге.{/color:}',
+    ['#welcome.step3.line4'] = '{color:113,128,147}Позже язык можно изменить в настройках DanLib Basic Library.{/color:}',
+    ['#welcome.step4.title'] = 'Выберите {color:67,156,242}тему{/color:} оформления',
+    ['#welcome.step4.line1'] = 'Выберите цветовую схему интерфейса DanLib.',
+    ['#welcome.step4.line2'] = 'Тема задаёт фон, текст, акцентные цвета и оформление элементов.',
+    ['#welcome.step4.line3'] = '{color:113,128,147}Выбор сохранится на последнем шаге. Позже его можно изменить в настройках.{/color:}',
+    ['#welcome.step5.title'] = 'Выберите {color:255,165,0}интеграцию игрового режима{/color:}',
+    ['#welcome.step5.line1'] = 'Выберите интеграцию для игрового режима, запущенного на этом сервере.',
+    ['#welcome.step5.line2'] = 'DanLib использует этот выбор для связи своих функций с API игрового режима.',
+    ['#welcome.step5.line3'] = 'Этот выбор не устанавливает и не переключает игровой режим сервера.',
+    ['#welcome.step5.line4'] = '{color:113,128,147}Если сомневаетесь, оставьте текущий вариант. Позже его можно изменить в настройках.{/color:}',
+    ['#welcome.step6.title'] = 'Управляйте {color:76,175,80}правами доступа{/color:} осторожно',
+    ['#welcome.step6.line1'] = 'Роль владельца даёт право менять конфигурацию DanLib и доступные серверу функции.',
+    ['#welcome.step6.line2'] = '{color:67,156,242}Повышенные права нужны для{/color:}',
+    ['#welcome.step6.line3'] = '  • Включения и отключения модулей',
+    ['#welcome.step6.line4'] = '  • Изменения общих настроек библиотеки и дополнений',
+    ['#welcome.step6.line5'] = '{color:67,156,242}Для учётных записей персонала{/color:}',
+    ['#welcome.step6.line6'] = '  • Выдавайте каждой роли только необходимые права',
+    ['#welcome.step6.line7'] = '  • Проверяйте изменения рангов перед назначением',
+    ['#welcome.step6.line8'] = '{color:113,128,147}Оставляйте права владельца только тем, кому доверяете управление сервером.{/color:}',
+    ['#welcome.step7.title'] = 'Ориентируйтесь в {color:67,156,242}меню{/color:}',
+    ['#welcome.step7.line1'] = 'Боковая панель открывает страницы, зарегистрированные на сервере.',
+    ['#welcome.step7.line2'] = 'Набор страниц зависит от установленных дополнений и ваших прав.',
+    ['#welcome.step7.dashboard'] = '{color:67,156,242}{label}{/color:} — обзор сервера.',
+    ['#welcome.step7.commands'] = '{color:67,156,242}{label}{/color:} — список зарегистрированных чат-команд.',
+    ['#welcome.step7.settings'] = '{color:67,156,242}{label}{/color:} — настройка DanLib и поддерживаемых дополнений.',
+    ['#welcome.step7.help'] = '{color:67,156,242}{label}{/color:} — документация и ссылки на поддержку.',
+    ['#welcome.step8.title'] = 'Несколько полезных {color:255,165,0}подсказок{/color:}',
+    ['#welcome.step8.line1'] = 'Используйте эти страницы для настройки и обслуживания сервера:',
+    ['#welcome.step8.line2'] = '{color:67,156,242}Нужна команда?{/color:} Найдите её на странице команд.',
+    ['#welcome.step8.line3'] = '{color:67,156,242}Нужны сведения о модуле?{/color:} Откройте «Настройки» и нажмите правой кнопкой по вкладке.',
+    ['#welcome.step8.line4'] = 'Страницы рангов и журналов могут появиться при наличии нужных дополнений и прав.',
+    ['#welcome.step8.line5'] = 'Откройте меню командой {color:0,200,120}!danlibmenu{/color:} в чате или {color:0,200,120}danlibmenu{/color:} в консоли.',
+    ['#welcome.step8.line6'] = 'В разделе помощи доступны документация, ссылки на сообщество и отдельное интерактивное обучение DanLib.',
+    ['#welcome.step9.title'] = '{color:76,175,80}Проверьте{/color:} параметры и примените их',
+    ['#welcome.step9.line1'] = 'Проверьте три параметра ниже перед отправкой на сервер.',
+    ['#welcome.step9.line2'] = 'Нажмите «Назад», чтобы внести изменения, или «Применить и завершить», чтобы сохранить всё сразу.',
+    ['#welcome.step9.line3'] = '{color:113,128,147}Позже эти параметры можно изменить в настройках.{/color:}',
+    ['#welcome.review.title'] = 'Выбранные параметры:',
+    ['#welcome.review.language'] = 'Язык:',
+    ['#welcome.review.theme'] = 'Тема:',
+    ['#welcome.review.gamemode'] = 'Игровой режим:',
+    ['#welcome.version.default.name'] = 'Базовая библиотека DanLib',
+    ['#welcome.version.released'] = 'Дата выпуска',
+    ['#welcome.version.by'] = 'Разработчик: DDI Scripts',
+    ['#welcome.version.checking'] = 'Проверка обновлений...',
+    ['#welcome.version.current'] = '✓ Установлена последняя версия',
+    ['#welcome.version.update'] = 'Доступно обновление: v{version}',
+    ['#welcome.version.unavailable'] = 'Не удалось проверить обновления',
+    ['#welcome.member.unknown'] = 'Неизвестно',
+    ['#welcome.role.lead'] = 'Ведущий разработчик',
+    ['#welcome.role.tester'] = 'Тестировщик',
+    ['#welcome.gamemode.no.description'] = 'Описание отсутствует.',
+
+    -- Встроенные темы, модули, журналы и чат-команды
+    ['#theme.dark.green.name'] = 'Тёмно-зелёная',
+    ['#theme.dark.green.description'] = 'Тёмно-зелёная тема со спокойной атмосферой и хорошо читаемым текстом для повседневного использования.',
+    ['#theme.dark.orange.name'] = 'Тёмно-оранжевая',
+    ['#theme.dark.orange.description'] = 'Тёмно-оранжевая тема оформления.',
+    ['#theme.default.name'] = 'Стандартная',
+    ['#theme.default.description'] = 'Стандартное тёмно-синее оформление библиотеки.',
+    ['#gamemode.blank.name'] = 'Пустой шаблон',
+    ['#gamemode.blank.description'] = 'Пустой шаблон интеграции игрового режима.',
+    ['#gamemode.blank.author'] = 'Ваше имя',
+    ['#module.base.description'] = 'Основная библиотека для дополнений на базе DanLib.',
+    ['#user.module.base.description'] = 'Основные игровые настройки на стороне клиента.',
+    ['#log.configuration.description'] = 'Отслеживает изменения основной конфигурации и их авторов.',
+    ['#log.rank.description'] = 'Отслеживает изменения рангов игроков.',
+    ['#command.viewdata.description'] = 'Показывает статистику дополнений в чате.',
+    ['#command.getmodel.description'] = 'Показывает модель {color:173,138,86}объекта{/color:}, на который вы смотрите. Узнайте его {color:0,255,0}модель{/color:}!',
+    ['#command.notifi.description'] = 'Отправляет всплывающее сообщение от имени сервера. {color:251,197,49}(/sn ...){/color:}',
+    ['#command.servermsg.description'] = 'Отправляет сообщение от имени сервера. {color:251,197,49}(/sm ...){/color:}',
+    ['#log.configuration.name'] = 'Конфигурация',
+    ['#log.rank.name'] = 'Изменения рангов',
+    ['#base.option.gamemode.name'] = 'Игровой режим',
+    ['#base.option.gamemode.description'] = 'Выберите интеграцию игрового режима для сервера.',
+    ['#base.option.tag.name'] = 'Тег чата',
+    ['#base.option.tag.description'] = 'Укажите тег чата без скобок и префиксов команд.',
+    ['#base.option.chatcommand.name'] = 'Чат-команда',
+    ['#base.option.chatcommand.description'] = 'Выберите команду для открытия меню без префикса.',
+    ['#base.option.currency.name'] = 'Символ валюты',
+    ['#base.option.currency.description'] = 'Укажите символ валюты, отображаемый на сервере.',
+    ['#base.option.website.name'] = 'Ссылка на сайт',
+    ['#base.option.website.description'] = 'Адрес, который откроется по кнопке «Сайт».',
+    ['#base.option.discord.name'] = 'Ссылка на Discord',
+    ['#base.option.discord.description'] = 'Адрес, который откроется по кнопке сообщества.',
+    ['#base.option.debug.name'] = 'Режим отладки',
+    ['#base.option.debug.description'] = 'Включить системную отладку и уведомить игроков.',
+    ['#base.option.languages.name'] = 'Язык',
+    ['#base.option.languages.description'] = 'Выберите язык дополнения.',
+    ['#base.option.themes.name'] = 'Тема оформления',
+    ['#base.option.themes.description'] = 'Выберите цвета элементов интерфейса.',
+    ['#base.option.openmenu.name'] = 'Открытие меню',
+    ['#base.option.openmenu.description'] = 'Выберите клавишу для открытия меню.',
+    ['#base.option.ranks.name'] = 'Ранги',
+    ['#base.option.ranks.description'] = 'Настройте роли игроков и их права.',
+    ['#user.module.base.title'] = 'Основные настройки',
+    ['#user.module.base.particles.name'] = 'Частицы',
+    ['#user.module.base.particles.description'] = 'Частицы реагируют на движение мыши и создают визуальные эффекты.',
+    ['#logs.setup.title'] = 'Настройка журналов',
+    ['#logs.add'] = 'Добавить',
+    ['#logs.new.webhook'] = 'Новый вебхук',
+    ['#logs.webhook.label'] = 'Вебхук',
+    ['#logs.module.config.title'] = 'Настройка модуля',
+    ['#settings.empty'] = 'Здесь пока ничего нет',
+    ['#settings.additional'] = 'Дополнительная информация',
+
+    -- Инструмент создания NPC
+    ['#npc.error.permission'] = 'У вас нет прав на использование этого инструмента.',
+    ['#npc.error.too.far'] = 'Слишком далеко! Максимальное расстояние: {distance} ед.',
+    ['#npc.error.surface'] = 'Нельзя создать NPC на стене или потолке.',
+    ['#npc.error.invalid.location'] = 'Здесь нельзя создать NPC. Выберите подходящее место.',
+    ['#npc.error.no.type'] = 'Тип NPC не выбран. Нажмите [R], чтобы открыть список.',
+    ['#npc.success.spawned'] = 'NPC успешно создан!',
+    ['#npc.success.removed'] = 'NPC удалён, запись удалена из npc_spawns.json.',
+    ['#npc.warning.aim'] = 'Чтобы удалить NPC DanLib, наведитесь на него.',
+    ['#npc.popup.title'] = 'Список NPC',
+    ['#npc.popup.description'] = 'Выберите NPC из списка.',
+    ['#npc.popup.default'] = 'Тип',
+    ['#npc.hint.left.click'] = 'ЛКМ',
+    ['#npc.hint.right.click'] = 'ПКМ',
+    ['#npc.hint.spawn'] = ' — создать в точке прицела.',
+    ['#npc.hint.remove'] = ' — удалить в точке прицела.',
+    ['#npc.hint.select'] = ' — выбрать тип NPC.',
+    ['#npc.hint.remove.this'] = ' — удалить этого NPC.',
+    ['#npc.hint.selected'] = 'Выбрано',
+    ['#npc.hint.no.selection'] = 'Ничего не выбрано',
+
+    -- Basic interface labels and links
     ['#basic'] = 'Основные',
     ['#admin.permis'] = 'Права администратора',
 
@@ -58,10 +223,11 @@ local RUSSIAN = {
     ['#vklink'] = 'VK',
     ['#githublink'] = 'GitHub',
     ['#gotosteam'] = 'Steam',
-    ['#websitelink'] = 'Website',
+    ['#websitelink'] = 'Веб-сайт',
     ['#chatcommand'] = 'Чат команда',
     ['#textfont'] = 'Шрифт текста',
 
+    -- Module details, author information, and news
     ['#modules.info'] = 'Информация о модулях',
     ['#info.available.modules'] = 'Информация о доступных модулях',
     ['#sub.modules'] = 'Вспомогательных модулей {modules}',
@@ -78,13 +244,14 @@ local RUSSIAN = {
     ['#priority'] = 'Приоритет: %s \nПриоритет означает, насколько важна та или иная новость!',
     ['new#news'] = 'Новое',
 
+    -- Common status and navigation controls
     ['#search'] = 'Поиск',
     ['#enabled'] = 'Включено',
-    ['#disabled'] = 'Включить',
-    ['#selected'] = 'Выбранный',
+    ['#disabled'] = 'Выключено',
+    ['#selected'] = 'Выбрано',
     ['#unselected'] = 'Выбрать',
 
-    ['#next'] = 'Следующий',
+    ['#next'] = 'Далее',
     ['#back'] = 'Назад',
 
     ['Successfully'] = 'Успешно!',
@@ -95,9 +262,11 @@ local RUSSIAN = {
     ['#She'] = 'Она',
     ['#You'] = 'Ты',
     ['#He'] = 'Он',
+    ['#name'] = 'Имя',
 
     ['Spoiler'] = 'Спойлер',
 
+    -- Confirmation and common actions
     ['Yes'] = 'Да',
     ['No'] = 'Нет',
     ['Adopt'] = 'Принять',
@@ -118,25 +287,72 @@ local RUSSIAN = {
     ['Base#CollapseWindow'] = 'Свернуть окно',
     ['Press#BackMenu'] = 'Нажмите ESC, чтобы снова перейти в меню',
 
-    ['unsavedChanges'] = 'Несохраненные изменения',
+    -- Save state and configuration
+    ['unsavedChanges'] = 'Несохранённые изменения',
     ['PlsRememberSaveChanges'] = 'Пожалуйста, не забудьте сохранить изменения.',
 
     ['description'] = 'Описание',
     ['version'] = 'Версия',
 
-    ['#configSave'] = 'СОХРАНЕНИЕ КОНФИГУРАЦИИ',
-    ['configSaved'] = 'Все изминения были сохранены в config!',
+    ['#config.saved'] = 'СОХРАНЕНИЕ КОНФИГУРАЦИИ',
+    ['#config.all.saved'] = 'Все изменения сохранены в конфигурации!',
+    -- Legacy aliases kept for compatibility with older modules
+    ['#config.save.success'] = 'Конфигурация успешно сохранена!\n\nСохранено модулей: {score}\nИзменено переменных: {score2}\n\nИзменения применены и отправлены всем игрокам.',
+    ['#config.save.success.simple'] = 'Успешно сохранено модулей: %d',
+    ['#config.save.failed.simple'] = 'Не удалось сохранить %s: %s',
+    ['#config.save.failed'] = 'Ошибка сохранения',
+    ['#save.failed'] = 'Ошибка сохранения',
+    ['#config.save.rollback'] = 'Не удалось сохранить конфигурацию!\n\nМодуль с ошибкой: {module}\nОшибка: {record}\n\nУспешно записано до сбоя: {writes}/{received} модулей\nВосстановлено файлов: {restored}/{restoreAttempts}\nОшибок восстановления: {rollbackFailures}\nМодули, требующие ручной проверки: {rollbackModules}\nИзменений в памяти отменено: {score}\n\nЕсли ошибок восстановления больше нуля, проверьте соответствующие файлы конфигурации перед повторной попыткой.',
+    ['#config.save.backup.failed'] = 'Не удалось безопасно начать сохранение конфигурации.\n\nМодуль: {module}\nОшибка: {record}\n\nИзменения в памяти и на диске не применялись.',
+    -- Configuration errors
+    ['#config.error.unknown'] = 'Неизвестная ошибка',
+    ['#config.error.module.notfound'] = 'Модуль «{key}» отсутствует в конфигурации',
+    ['#config.error.variable.notfound'] = 'Переменная «{key}.{variable}» отсутствует.\n\nМодуль: {key2}\nПеременная: {variable2}\n\nПроверьте метаданные конфигурации.',
+    ['#config.error.value.invalid'] = 'Недопустимое значение для «{key}.{variable}»\n\nПричина: {validation}\n\nЗначение: {value}\nТип: {type}',
+    ['#config.error.validation.unknown'] = 'Неизвестная ошибка проверки',
 
-    ['SysDebugMode'] = 'Сервер в режиме отладки систем. Что-то может работать не стабильно!',
+    -- Configuration diagnostics
+    ['#config.debug.change.log'] = '[{time}] {name} ({id}) изменил {module}.{variable}: {old} → {new}',
+    ['#config.debug.dir.created'] = 'Создан каталог конфигурации',
+    ['#config.debug.file.serialize.failed'] = 'Не удалось сериализовать данные конфигурации модуля: {moduleKey}',
+    ['#config.debug.file.verify.failed'] = 'Не удалось проверить запись файла конфигурации модуля: {moduleKey}',
+    ['#config.debug.file.write.failed'] = 'Не удалось записать файл конфигурации модуля: {moduleKey}',
+    ['#config.debug.file.write.success'] = 'Файл конфигурации успешно записан: {moduleKey}',
+    ['#config.debug.network.complete.sent'] = 'Полная конфигурация отправлена игроку {name}',
+    ['#config.debug.network.send.invalid'] = 'Попытка отправить конфигурацию недопустимому игроку',
+    ['#config.debug.network.update.sent'] = 'Обновление конфигурации отправлено игрокам: {players}',
+    ['#config.debug.save.backup.created'] = 'Создана резервная копия конфигурации для транзакции',
+    ['#config.debug.save.changes.applied'] = 'В памяти применено изменений: {score}',
+    ['#config.debug.save.initiated'] = 'Игрок {name} начал сохранение конфигурации',
+    ['#config.debug.save.invalid.module'] = 'Игрок {name} попытался сохранить недопустимый модуль: {key}',
+    ['#config.debug.save.invalid.player'] = 'Недопустимый игрок в HandleConfigSave',
+    ['#config.debug.save.module.written'] = 'Конфигурация модуля {key} успешно записана ({records}/{received} модулей)',
+    ['#config.debug.save.no.permission'] = 'Игрок {name} попытался сохранить конфигурацию без разрешения',
+    ['#config.debug.save.receiving'] = 'Получение {score} модулей от игрока {name}',
+    ['#config.debug.save.rollback'] = 'ОТКАТ: {name} — модуль: {module}, ошибка: {record}, отменено изменений: {score}',
+    ['#config.debug.save.success'] = '{name} успешно сохранил {score} модулей; всего изменений: {score2}',
+    ['#config.debug.validator.failed'] = 'Проверка не пройдена для {module}.{variable}: {errorMsg}',
+    ['#config.debug.validator.registered'] = 'Зарегистрирован валидатор для {module}.{variable}',
+    ['#config.debug.validator.unknown'] = 'Неизвестная переменная: {module}.{variable}',
+
+    -- Server status and setup prompts
+    ['SysDebugMode'] = 'На сервере включён системный режим отладки. Возможна нестабильная работа!',
 
     ['#resetting.changes'] = 'Сброс изменений',
+    ['#reset.all'] = 'Сбросить все',
     
     ['NewAddTitle'] = 'Чтобы создать, нажмите на кнопку ДОБАВИТЬ',
     ['ClickLearnMore'] = 'Нажмите, чтобы узнать больше',
 
-    -- DISCORD LOGS \\--
+    -- Discord webhook settings and log messages
     ['#webhook.url'] = 'Webhook URL',
-    ['#webhook.url.Description'] = 'Скопируйте URL-адрес вашего веб-хука Discord и вставьте его сюда.',
+    ['#webhook.url.Description'] = 'Вставьте URL вебхука Discord. Его ID и токен будут проверены через Discord без отправки тестового сообщения.',
+    ['#logs.webhook.checking'] = 'Проверяем вебхук через Discord...',
+    ['#logs.webhook.valid'] = 'Discord подтвердил вебхук. Изменения готовы к сохранению.',
+    ['#logs.webhook.invalid'] = 'Discord не нашёл этот вебхук. Проверьте его ID и токен.',
+    ['#logs.webhook.rate_limited'] = 'Discord временно ограничил проверку. Подождите перед новой попыткой.',
+    ['#logs.webhook.unavailable'] = 'Не удалось проверить вебхук через Discord. Изменения не внесены.',
+    ['#logs.webhook.invalid_format'] = 'Введите HTTPS-ссылку вебхука Discord с корректными ID и токеном.',
 
     ['#deletion'] = 'УДАЛЕНИЕ',
     ['#deletion.description'] = 'Вы действительно уверены, что хотите удалить это?',
@@ -145,19 +361,48 @@ local RUSSIAN = {
     ['#webhook.name.description'] = 'Введите имя вашего веб-хука. Это просто идентификатор для webhook.',
     ['#SelectWebhook'] = 'Выберите и отметьте поле, которое будет использоваться этим webhook discord.',
 
-    ['player_join'] = 'Игрок **{player}* [*{steamid}*] ([Профиль](https://steamcommunity.com/profiles/{steamid64}/)) подключается к серверу!',
+    ['player_join'] = 'Игрок **{player}** [*{steamid}*] ([Профиль](https://steamcommunity.com/profiles/{steamid64}/)) подключается к серверу!',
     ['player_disconnect'] = 'Игрок **{player}** [*{steamid}*] ([Профиль](https://steamcommunity.com/profiles/{steamid64}/)) отключился ({reason})',
     ['save_config'] = 'Игрок **{player}** [*{steamid}*] ([Профиль](https://steamcommunity.com/profiles/{steamid64}/)) изменил конфигурацию. ```lua\n {table} ```',
     
-    ['seconds'] = 'seconds',
-    ['second'] = 'second',
-    ['minutes'] = 'minutes',
-    ['minute'] = 'minute',
-    ['hours'] = 'hours',
-    ['hour'] = 'hour',
-    ['days'] = 'days',
-    ['day'] = 'day',
+    -- Time units
+    ['seconds'] = 'секунд',
+    ['second'] = 'секунда',
+    ['minutes'] = 'минут',
+    ['minute'] = 'минута',
+    ['hours'] = 'часов',
+    ['hour'] = 'час',
+    ['days'] = 'дней',
+    ['day'] = 'день',
+    ['#time.ago'] = '{time} назад',
+    ['#time.second.one'] = 'секунда',
+    ['#time.second.few'] = 'секунды',
+    ['#time.second.many'] = 'секунд',
+    ['#time.minute.one'] = 'минута',
+    ['#time.minute.few'] = 'минуты',
+    ['#time.minute.many'] = 'минут',
+    ['#time.hour.one'] = 'час',
+    ['#time.hour.few'] = 'часа',
+    ['#time.hour.many'] = 'часов',
+    ['#time.day.one'] = 'день',
+    ['#time.day.few'] = 'дня',
+    ['#time.day.many'] = 'дней',
+    ['#time.month.one'] = 'месяц',
+    ['#time.month.few'] = 'месяца',
+    ['#time.month.many'] = 'месяцев',
+    ['#time.year.one'] = 'год',
+    ['#time.year.few'] = 'года',
+    ['#time.year.many'] = 'лет',
 
+    -- Сокращения для DBase:FormatTime
+    ['#time.format.unit'] = '{value} {unit}',
+    ['#time.format.week'] = 'нед.',
+    ['#time.format.day'] = 'дн.',
+    ['#time.format.hour'] = 'ч',
+    ['#time.format.minute'] = 'мин',
+    ['#time.format.second'] = 'с',
+
+    -- Search, previews, and general status
     ['#quickSearch'] = 'Для быстрого поиска используйте строку ввода',
 
     ['Preview#'] = 'Предварительный просмотр',
@@ -180,6 +425,7 @@ local RUSSIAN = {
     ['#copy_name'] = 'Копировать имя',
     ['#copy_id'] = 'Копировать ID',
 
+    -- Interface appearance settings
     ['colwinelem'] = 'Цвет окон и элементов',
     ['colorbackg'] = 'Цвет фона',
     ['panelcolor'] = 'Цвет панелей',
@@ -187,11 +433,12 @@ local RUSSIAN = {
     ['coldecorelems'] = 'Цвет для декоративных элементов (полосы, разделители и тп)',
     ['colorbutton'] = 'Цвет кнопок',
 
+    -- Language management, administrators, and players
     ['languages'] = 'Языки',
 
     ['#admin'] = 'Администратор',
-    ['#admin.groups'] = '{admin} Группы администраторов',
-    ['#admin.online'] = 'Администратор(ы) онлайн ({admins})',
+    ['#admin.groups'] = '{admin} — группы администраторов',
+    ['#admin.online'] = 'Администраторы в сети: {admins}',
 
     ['players'] = 'Игроки',
 
@@ -199,6 +446,7 @@ local RUSSIAN = {
     ['createNew'] = 'Создать новый',
     ['createNewLang'] = 'Создать новый язык.',
 
+    -- Editing and access errors
     ['#notTool'] = 'У вас нет прав на использование этого инструмента!',
 
     ['SelectlangStredit'] = 'Выберите одну из языковых строк для редактирования',
@@ -218,13 +466,14 @@ local RUSSIAN = {
     ['#user.group.editor'] = 'Редактор групп пользователей',
     ['#new.user.group'] = 'Какой должна быть новая группа пользователей?',
 
+    -- Key binding
     ['#key.bind'] = 'НАЖМИТЕ КЛАВИШУ',
     ['#key.bind.none'] = 'НЕТ',
-    ['#key.bind.help'] = 'Нажмите клавишу или нажмите ESC, чтобы сбросить',
+    ['#key.bind.help'] = 'Нажмите нужную клавишу или ESC, чтобы сбросить привязку',
     ['#key.bind.forbidden'] = 'ПРИВЯЗКА ЗАПРЕЩЕНА',
     ['#key.bind.binding'] = 'Этот ключ нельзя использовать для привязки!',
 
-    -- RANK
+    -- Ranks and rank management
     ['#rank.limit'] = 'Вы достигли предела ранга «{limit}»!',
     ['#rank.new'] = 'Как должен называться этот «Ранг»?',
     ['#rank.name.exists'] = 'Ранг с таким именем уже существует!',
@@ -236,33 +485,92 @@ local RUSSIAN = {
     ['#rank.copy.name'] = 'Копировать имя ранга',
     ['#rank.copy.id'] = 'Копировать ID ранга',
     ['#rank.no.owner'] = 'На сервере нет владельца. Из-за этого DanLib не может быть настроен и невозможно предоставить права доступа другим игрокам. Чтобы стать владельцем сервера, нажмите на это сообщение.',
+    ['#rank.title'] = 'Ранги',
+    ['#rank.update'] = 'Обновить',
+    ['#rank.new.title'] = 'СОЗДАТЬ РАНГ',
+    ['#rank.new.default'] = 'Новый ранг',
+    ['#rank.name.title'] = 'ИМЯ РАНГА',
+    ['#rank.validation.empty'] = 'Имя ранга не может быть пустым!',
+    ['#rank.validation.characters'] = 'В имени ранга можно использовать только буквы, цифры и пробелы.',
+    ['#rank.error.access'] = 'У вас нет прав на редактирование рангов.',
+    ['#rank.error.actor.missing'] = 'Ваш ранг «{rank}» отсутствует в конфигурации.',
+    ['#rank.error.target.missing'] = 'Ранг «{rank}» не найден.',
+    ['#rank.error.edit.forbidden'] = 'Вы не можете редактировать этот ранг.',
+    ['#rank.error.id.exists'] = 'Ранг с таким ID уже существует.',
+    ['#rank.error.delete.last'] = 'Нельзя удалить последний оставшийся ранг.',
+    ['#rank.error.delete.default'] = 'Нельзя удалить ранг по умолчанию «rank_member».',
+    ['#rank.success.title'] = 'УСПЕХ',
+    ['#rank.success.created'] = 'Ранг «{rank}» создан. Назначено прав по умолчанию: {count}.',
+    ['#rank.added'] = 'Добавлен {time}',
+    ['#rank.menu.add'] = 'Добавить ранг',
+    ['#rank.menu.edit.name'] = 'Изменить имя',
+    ['#rank.menu.permissions'] = 'Права',
+    ['#rank.menu.color'] = 'Цвет',
+    ['#rank.search'] = 'Поиск по имени, SteamID или SteamID64...',
+    ['#rank.refresh'] = 'Обновить список',
+    ['#rank.edit.user'] = 'Изменить данные игрока',
+    ['#rank.copy.steamid'] = 'Скопировать SteamID',
+    ['#rank.delete.player.data'] = 'Удалить данные игрока',
+    ['#rank.confirm.delete.player'] = 'Удалить данные игрока {player}?',
+    ['#rank.member.fallback'] = 'Участник',
+    ['#rank.status.rank'] = 'Ранг: {rank}',
+    ['#rank.status.id'] = 'ID: {id}',
+    ['#rank.status.steamid'] = 'SteamID: {steamid}',
 
-    ['#owner.setup'] = 'Права собственника',
+    -- Сообщения управления рангами и владельцем
+    ['#rank.message.owner.protected'] = 'Нельзя изменить ранг игрока {player}: ранг владельца назначается сервером.',
+    ['#rank.message.rank.protected'] = 'Неизвестный или защищённый ранг.',
+    ['#rank.message.already'] = 'У игрока {player} уже установлен ранг {rank}. Изменений нет.',
+    ['#rank.message.actor.changed'] = 'Вы изменили ранг игрока {player}: {old_rank} → {rank}.',
+    ['#rank.message.player.changed'] = 'Ваш ранг изменён: {old_rank} → {rank}. Назначил: {actor}.',
+    ['#rank.message.invalid.id.rank'] = 'Неверный SteamID64 или ранг.',
+    ['#rank.message.invalid.id'] = 'Неверный SteamID64.',
+    ['#rank.message.player.notfound'] = 'Файл данных игрока не найден.',
+    ['#rank.message.offline.owner.change'] = 'Нельзя изменить ранг владельца у игрока не в сети.',
+    ['#rank.message.offline.changed'] = 'Ранг игрока не в сети изменён: {old_rank} → {rank}.',
+    ['#rank.message.offline.deleted'] = 'Данные игрока удалены. SteamID64: {steamid}',
+    ['#rank.message.owner.data.protected'] = 'Данные владельца нельзя удалить.',
+    ['#rank.message.console.only'] = 'Эту команду можно выполнить только в серверной консоли.',
+    ['#rank.message.owner.rank.removed'] = 'Ваш ранг владельца удалён из серверной консоли.',
+    ['#rank.message.owner.rank.changed'] = 'Ваш ранг изменён: {old_rank} → {rank}.',
+    ['#rank.message.owner.removed.notice'] = 'Владелец удалён через консоль. Теперь у сервера нет владельца.',
+    ['#rank.message.owner.assigned'] = 'Серверная консоль назначила вам ранг владельца.',
+    ['#rank.message.owner.missing'] = 'Владелец сервера не назначен. Для корректной работы системы управления необходимо назначить владельца через серверную консоль.\nКоманда: danlib_force_owner STEAM_ID.\nВместо STEAM_ID укажите SteamID или SteamID64 нужного игрока.\nДля замены существующего владельца используйте: danlib_force_owner STEAM_ID confirm.',
+
+    -- Owner setup and model tools
+    ['#owner.setup'] = 'Права владельца',
     ['#owner.setup.description'] = 'Владелец является администратором с полным доступом к DanLib. Он отвечает за настройку модулей и распределение рангов, создавая комфортную атмосферу для игроков. Его цель - сделать игровой процесс увлекательным и способствовать активному взаимодействию. Наслаждайтесь игрой!',
 
     ['#view.receive'] = 'Посмотрите на сущность, чтобы получить модель!',
     ['model:'] = 'Модель: ',
     ['#model.retrieved'] = ' получена и скопирована в буфер обмена.',
 
+    -- Updates and debugging
     ['#update.needed'] = 'Необходимо обновление!',
     ['#versions.cache'] = 'Проверяем наличие обновлений...',
     ['#modules.no.inf'] = 'Нет информации!',
     ['#latest.version'] = 'Последняя версия!',
     ['#new.version'] = 'Новая версия "{version}"',
 
+    ['#update'] = 'Обновить',
     ['#update.version'] = 'Для "{addon}" доступна новая версия аддона! Пожалуйста, обновите до новой версии! Ваша версия "{old_version}".',
     ['#no.update.version'] = 'На данный момент для "{addon}" обновление не требуется. У вас установлена последняя версия "{new_version}"',
+    -- Legacy update-key aliases kept for compatibility
+    ['UpdateVersion'] = 'Для аддона «{addon}» доступна новая версия. Обновите его. Текущая версия: «{old_version}».',
+    ['NoUpdateVersion'] = 'Для аддона «{addon}» обновление не требуется. Установлена последняя версия: «{new_version}».',
 
     ['#toggle'] = 'Тумблер',
 
     ['#debugging.window.screen'] = 'Это всплывающее окно отладки на экране!',
     ['#no.information.available'] = 'Информация отсутствует',
 
+    -- Language loading and editor
     ['#thank.you.much'] = 'Большое вам спасибо!',
     ['#langmissing'] = 'Язык отсутствует!',
     ['#loading.languages'] = 'Загрузка языков модулей: ',
 
     ['#copied.clipboard'] = 'Скопировано в буфер обмена!',
+    ['#copyright'] = 'Авторские права (c) %s denchik',
     
     ['#langpage'] = 'Редактор языков',
     ['#langpage.description'] = 'Просмотр, редактирование и экспорт переводов для всех зарегистрированных языков.',
@@ -274,7 +582,7 @@ local RUSSIAN = {
     ['#langpage.col.translation'] = 'Перевод',
     ['#langpage.autotranslate'] = 'Автоперевод',
     ['#langpage.autotranslate.pick'] = 'Выберите код языка для автоперевода.',
-    ['#langpage.autotranslate.warning'] = 'Google Translate может блокировать IP сервера. Это экспериментально. Продолжить?',
+    ['#langpage.autotranslate.warning'] = 'Google Translate может блокировать IP сервера, а перевод может прерваться. Функция экспериментальная. Продолжить?',
     ['#langpage.exported'] = 'Экспортировано! Файл: %s',
     ['#langpage.wait'] = 'Перевод в процессе — подождите.',
     ['#langpage.done'] = 'Перевод завершён!',
@@ -282,8 +590,5 @@ local RUSSIAN = {
     ['#langpage.blocked'] = 'IP сервера может быть заблокирован Google. Попробуйте позже.',
     ['#langpage.nothing'] = 'Все ключи уже переведены.',
     ['#langpage.noresults'] = 'Ни один ключ не совпадает с фильтром.',
-
-
-    -- ['setup.description'] = '{font: danlib_font_18}{color: white} Настройки {color: green} успешно {color: Color(0, 255, 0)} сохранены. Успех на {color: Color(0, 0, 255)} {percent}{color: Color(255, 255, 255)}!'
 }
 DanLib.Func.RegisterLanguage('Russian', RUSSIAN)

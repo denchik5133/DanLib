@@ -4,7 +4,7 @@
  *   @release_date  10/4/2023
  *   @author        denchik
  *   @contact       Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
@@ -18,9 +18,9 @@
 
 
 local THEME = DanLib.Func.CreateTheme('default')
-THEME:SetName('Default')
+THEME:SetName(DanLib.Func:L('#theme.default.name'))
 THEME:SetAuthor('denchik')
-THEME:SetDescription('Default library dark-blue-themed look.')
+THEME:SetDescription(DanLib.Func:L('#theme.default.description'))
 THEME:SetVersion('1.5.3')
 THEME:SetStrings({
     -- Basic

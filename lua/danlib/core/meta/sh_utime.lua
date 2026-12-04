@@ -8,16 +8,11 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -76,6 +71,10 @@ end
 if SERVER then
     local TABLE_NAME = 'danlib_time'
     local SAVE_INTERVAL = 300 -- auto-save every 5 minutes
+    local LOAD_RETRY_INTERVAL = 30
+    local tableReady = false
+    local LoadPlayerTime
+    local SavePlayerTime
 
     -- Table init
     local function InitTable()
@@ -86,7 +85,20 @@ if SERVER then
             PRIMARY KEY (steamid)
         ]], function(ok)
             if ok then
-                DBase:Print('Time table ready (' .. TABLE_NAME .. ')')
+                tableReady = true
+                -- DBase:Print('Time table ready (' .. TABLE_NAME .. ')')
+
+                -- Players may have joined while the database/table was still
+                -- starting. Load them only after the table is ready.
+                for _, pPlayer in _ipairs(DPlayerUtil:GetAll()) do
+                    if _IsValid(pPlayer) then
+                        if (pPlayer._DanLibTimeLoaded) then
+                            SavePlayerTime(pPlayer, false)
+                        else
+                            LoadPlayerTime(pPlayer)
+                        end
+                    end
+                end
             else
                 _ErrorNoHalt('[DanLib] Time: failed to create table ' .. TABLE_NAME .. '\n')
             end
@@ -94,9 +106,11 @@ if SERVER then
     end
 
     -- Internal save
-    local function SavePlayerTime(pPlayer, final)
-        if (not _IsValid(pPlayer)) then
-        	return
+    SavePlayerTime = function(pPlayer, final)
+        -- A failed or unfinished load must never turn the database record into
+        -- zero. This is especially important for disconnects during startup.
+        if (not _IsValid(pPlayer) or not tableReady or not pPlayer._DanLibTimeLoaded) then
+            return
         end
 
         local steamid = pPlayer:SteamID()
@@ -106,41 +120,48 @@ if SERVER then
         local now = _ostime()
 
         DDIDB:Update(TABLE_NAME, {
-        	time = total,
-        	last_seen = now
+            time = total,
+            last_seen = now
         }, 'steamid = ?', { steamid }, function(data)
-	        if (data.affected == 0) then
-	            DDIDB:Insert(TABLE_NAME, {
-	                steamid = steamid,
-	                time = total,
-	                last_seen = now,
-	            })
-	        end
+            if (data.affected == 0) then
+                DDIDB:Insert(TABLE_NAME, {
+                    steamid = steamid,
+                    time = total,
+                    last_seen = now,
+                })
+            end
 
-	        -- After a mid-session save reset the baseline so the next
-	        -- save does not double-count the current segment.
-	        if (not final and _IsValid(pPlayer)) then
-	            pPlayer:set_ddi_time(total)
-	            pPlayer:set_ddi_time_start(_CurTime())
+            -- After a mid-session save reset the baseline so the next
+            -- save does not double-count the current segment.
+            if (not final and _IsValid(pPlayer)) then
+                pPlayer:set_ddi_time(total)
+                pPlayer:set_ddi_time_start(_CurTime())
 
-	            -- Keep the client in sync after the baseline shift.
-	            DNet:Open('DanLib.Time.Sync')
-	                :Float(total)
-	                :Send(pPlayer)
-	        end
-	    end)
+                -- Keep the client in sync after the baseline shift.
+                DNet:Open('DanLib.Time.Sync')
+                    :Float(total)
+                    :Send(pPlayer)
+            end
+        end)
     end
 
     --  Internal load
-    local function LoadPlayerTime(pPlayer)
-        if (not _IsValid(pPlayer)) then
-        	return
+    LoadPlayerTime = function(pPlayer)
+        if (not _IsValid(pPlayer) or not tableReady
+            or pPlayer._DanLibTimeLoaded or pPlayer._DanLibTimeLoading) then
+            return
         end
 
+        pPlayer._DanLibTimeLoading = true
         local steamid = pPlayer:SteamID()
         DDIDB:Select(TABLE_NAME, { 'time' }, 'steamid = ?', { steamid }, nil, 1, function(data)
             if (not _IsValid(pPlayer)) then
-            	return
+                return
+            end
+
+            pPlayer._DanLibTimeLoading = nil
+            if (pPlayer._DanLibTimeLoaded) then
+                return
             end
 
             local saved = 0
@@ -148,19 +169,33 @@ if SERVER then
                 saved = _tonumber(data.results[1].time) or 0
             end
 
+            local now = _CurTime()
+            local sessionStart = pPlayer._DanLibTimeSessionStart or now
+            saved = saved + _mathmax(0, now - sessionStart)
             pPlayer:set_ddi_time(saved)
-            pPlayer:set_ddi_time_start(_CurTime())
+            pPlayer:set_ddi_time_start(now)
+            pPlayer._DanLibTimeSessionStart = nil
+            pPlayer._DanLibTimeLoaded = true
 
             -- Send loaded time to the owning client.
             DNet:Open('DanLib.Time.Sync')
                 :Float(saved)
                 :Send(pPlayer)
         end, function(err)
-            _ErrorNoHalt('[DanLib] Time: load failed for ' .. steamid .. ': ' .. _tostring(err) .. '\n')
-            if _IsValid(pPlayer) then
-                pPlayer:set_ddi_time(0)
-                pPlayer:set_ddi_time_start(_CurTime())
+            if (not _IsValid(pPlayer)) then
+                return
             end
+
+            pPlayer._DanLibTimeLoading = nil
+            _ErrorNoHalt('[DanLib] Time: load failed for ' .. steamid .. ': ' .. _tostring(err) .. '; retrying\n')
+
+            -- Keep the current session timer running, but do not mark the
+            -- player loaded or save the temporary zero over existing data.
+            DTimer:Simple(LOAD_RETRY_INTERVAL, function()
+                if (_IsValid(pPlayer) and not pPlayer._DanLibTimeLoaded) then
+                    LoadPlayerTime(pPlayer)
+                end
+            end)
         end)
     end
 
@@ -171,18 +206,24 @@ if SERVER then
         else
             DDIDB:WaitForConnection(function(ok)
                 if ok then
-                	InitTable()
+                    InitTable()
                 else
-                	_ErrorNoHalt('[DanLib] Time: DB never became ready\n')
+                    _ErrorNoHalt('[DanLib] Time: DB never became ready\n')
                 end
             end, 30)
         end
     end)
 
     DHook:Add('PlayerInitialSpawn', 'DanLib.Time.Load', function(pPlayer)
+        pPlayer._DanLibTimeLoaded = nil
+        pPlayer._DanLibTimeLoading = nil
+        pPlayer._DanLibTimeSessionStart = _CurTime()
+        pPlayer:set_ddi_time(0)
+        pPlayer:set_ddi_time_start(_CurTime())
+
         DTimer:Simple(1, function()
-            if _IsValid(pPlayer) then
-            	LoadPlayerTime(pPlayer)
+            if (_IsValid(pPlayer) and tableReady) then
+                LoadPlayerTime(pPlayer)
             end
         end)
     end)
@@ -193,7 +234,11 @@ if SERVER then
 
     DTimer:Create('DanLib.Time.AutoSave', SAVE_INTERVAL, 0, function()
         for _, pPlayer in _ipairs(DPlayerUtil:GetAll()) do
-            SavePlayerTime(pPlayer, false)
+            if pPlayer._DanLibTimeLoaded then
+                SavePlayerTime(pPlayer, false)
+            else
+                LoadPlayerTime(pPlayer)
+            end
         end
     end)
 
@@ -201,12 +246,15 @@ if SERVER then
     -- @param seconds (number): New total playtime in seconds.
     function DMetaPlayer:SetDDITime(seconds)
         seconds = _mathmax(0, _tonumber(seconds) or 0)
+        self._DanLibTimeLoaded = true
+        self._DanLibTimeLoading = nil
+        self._DanLibTimeSessionStart = nil
         self:set_ddi_time(seconds)
         self:set_ddi_time_start(_CurTime())
         SavePlayerTime(self, false)
     end
 
-    --- Manually triggers an immediate save for this player.
+    -- Manually triggers an immediate save for this player.
     function DMetaPlayer:SaveDDITime()
         SavePlayerTime(self, false)
     end
@@ -216,13 +264,13 @@ if SERVER then
     --   UInt(8) → count (capped at 50)
     DNet:On('DanLib.Time.RequestTop', function(len, pPlayer)
         if (not _IsValid(pPlayer)) then
-        	return
+            return
         end
 
         local count = _Clamp(DNet:UInt(8), 1, 50)
         DDIDB:Select(TABLE_NAME, { 'steamid', 'time' }, nil, nil, 'time DESC', count, function(data)
             if (not _IsValid(pPlayer)) then
-            	return
+                return
             end
 
             local rows = (data.status and data.results) or { }
@@ -242,7 +290,7 @@ if CLIENT then
         local saved = DNet:Float()
         local pPlayer = LocalPlayer()
         if (not _IsValid(pPlayer)) then
-        	return
+            return
         end
 
         pPlayer:set_ddi_time(saved)

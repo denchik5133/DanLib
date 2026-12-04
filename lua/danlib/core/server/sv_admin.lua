@@ -2,13 +2,13 @@
  *   @addon         DanLib
  *   @component     Admin
  *   @license       MIT License
- *   @version       2.4.1
+ *   @version       2.4.2
  *   @release_date  07/12/2024
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Enhanced config system with validation,
@@ -19,11 +19,6 @@
  *                  - Sanitizes: null bytes, control characters, excessive whitespace
  *                  - Validates: string length, number ranges, color values (0-255)
  *                  - Logs: all security violations with player IP and timestamp
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -43,13 +38,16 @@ local _osDate = os.date
 local _IsValid = IsValid
 local _print = print
 local _type = type
+local _next = next
+local _pcall = pcall
 local _istable = istable
 local _CurTime = CurTime
 local _tonumber = tonumber
 local _tostring = tostring
 local _strFormat = string.format
-local _strgsub = string.gsub
 local _strmatch = string.match
+local _strgsub = string.gsub
+local _strsub = string.sub
 local _strfind = string.find
 local _strlen = string.len
 
@@ -213,15 +211,16 @@ local function _sanitizeAndValidate(value, valueType, module, variable)
             return false, nil, 'Color must be a table'
         end
 
-        if (not value.r or not value.g or not value.b) then
+        if (value.r == nil or value.g == nil or value.b == nil) then
             return false, nil, 'Color must have r, g, b values'
         end
 
         -- Validate RGB ranges
         for _, key in _ipairs({ 'r', 'g', 'b', 'a' }) do
-            if value[key] then
-                local v = _tonumber(value[key])
-                if (not v or v < 0 or v > 255) then
+            local channel = value[key]
+            if (channel ~= nil) then
+                local v = _tonumber(channel)
+                if (not v or v ~= v or v == math.huge or v == -math.huge or v < 0 or v > 255) then
                     return false, nil, _strFormat('Color %s must be 0-255', key)
                 end
                 value[key] = _mathFloor(v)
@@ -294,12 +293,27 @@ local configValidators = { }
 -- @param variable (string): Variable name
 -- @param validatorFunc (function): Validator function
 function DBase:RegisterConfigValidator(module, variable, validatorFunc)
+    if (_type(module) ~= 'string' or module == '') then
+        return false
+    end
+
+    if (_type(variable) ~= 'string' or variable == '') then
+        return false
+    end
+
+    if (_type(validatorFunc) ~= 'function') then
+        return false
+    end
+
     configValidators[module] = configValidators[module] or { }
     configValidators[module][variable] = validatorFunc
+
     _debugLog('INFO', DBase:L('#config.debug.validator.registered', {
         module = module,
         variable = variable
     }))
+
+    return true
 end
 
 --- Validate configuration value
@@ -327,14 +341,23 @@ local function _validateConfigValue(module, variable, value)
 
     -- Run custom validator if registered
     if (configValidators[module] and configValidators[module][variable]) then
-        local customValid, customError = configValidators[module][variable](value)
-        if (not customValid) then
-            _debugLog('WARNING', DBase:L('#config.debug.validator.failed', {
-                module = module,
-                variable = variable,
-                errorMsg = customError or 'Unknown error'
-            }))
-            return false, customError or 'Validation failed'
+        local validator = configValidators[module] and configValidators[module][variable]
+        if validator then
+            local callSucceeded, customValid, customError = _pcall(validator, value)
+
+            if (not callSucceeded) then
+                _debugLog('ERROR', _strFormat('Custom validator failed for %s.%s: %s', module, variable, _tostring(customValid)))
+                return false, 'Custom validator execution failed'
+            end
+
+            if (not customValid) then
+                _debugLog('WARNING', DBase:L('#config.debug.validator.failed', {
+                    module = module,
+                    variable = variable,
+                    errorMsg = customError or 'Unknown error'
+                }))
+                return false, customError or 'Validation failed'
+            end
         end
     end
 
@@ -384,62 +407,375 @@ local function _safeWriteConfig(moduleKey, data)
     return true
 end
 
+--- Capture the exact on-disk state of every config file before a save transaction.
+-- Missing files are recorded so rollback can remove files created by a failed save.
+local function _captureConfigFileBackups(configModules)
+    local backups = { }
+
+    for moduleKey in _pairs(configModules) do
+        local fileName = 'danlib/config/' .. moduleKey .. '.txt'
+        local existsCallSucceeded, fileExists = _pcall(DFileUtil.Exists, DFileUtil, fileName, 'DATA')
+        if (not existsCallSucceeded) then
+            return nil, moduleKey, _tostring(fileExists)
+        end
+
+        local fileContent
+        if fileExists then
+            local readCallSucceeded, content, readError = _pcall(DFileUtil.Read, DFileUtil, fileName, 'DATA')
+            if (not readCallSucceeded) then
+                return nil, moduleKey, _tostring(content)
+            end
+
+            if (content == nil) then
+                return nil, moduleKey, readError or 'Failed to read the existing config file'
+            end
+
+            fileContent = content
+        end
+
+        backups[moduleKey] = {
+            exists = fileExists,
+            content = fileContent
+        }
+    end
+
+    return backups
+end
+
+--- Restore one config file to its exact pre-transaction state and verify it.
+-- @param moduleKey (string): Config module identifier.
+-- @param backup (table): Previous existence state and raw file contents.
+-- @return (bool, string|nil): Whether restoration succeeded and an optional error.
+local function _restoreConfigFile(moduleKey, backup)
+    local fileName = 'danlib/config/' .. moduleKey .. '.txt'
+
+    if backup.exists then
+        local writeCallSucceeded, writeSuccess, writeError = _pcall(DFileUtil.Write, DFileUtil, fileName, backup.content)
+        local readCallSucceeded, restoredContent, readError = _pcall(DFileUtil.Read, DFileUtil, fileName, 'DATA')
+
+        if (readCallSucceeded and restoredContent == backup.content) then
+            return true
+        end
+
+        if (not writeCallSucceeded) then
+            return false, _tostring(writeSuccess)
+        end
+        if (not writeSuccess) then
+            return false, writeError or 'Failed to write the previous config contents'
+        end
+        if (not readCallSucceeded) then
+            return false, _tostring(restoredContent)
+        end
+
+        return false, readError or 'Restored config contents do not match the backup'
+    end
+
+    local existsCallSucceeded, fileExists = _pcall(DFileUtil.Exists, DFileUtil, fileName, 'DATA')
+    if (not existsCallSucceeded) then
+        return false, _tostring(fileExists)
+    end
+
+    if fileExists then
+        local deleteCallSucceeded, deleteSuccess, deleteError = _pcall(DFileUtil.Delete, DFileUtil, fileName)
+        local verifyCallSucceeded, stillExists = _pcall(DFileUtil.Exists, DFileUtil, fileName, 'DATA')
+        if (verifyCallSucceeded and not stillExists) then
+            return true
+        end
+
+        if (not deleteCallSucceeded) then
+            return false, _tostring(deleteSuccess)
+        end
+        if (not deleteSuccess) then
+            return false, deleteError or 'Failed to remove a config file created by the save'
+        end
+        if (not verifyCallSucceeded) then
+            return false, _tostring(stillExists)
+        end
+
+        return false, 'Config file still exists after rollback'
+    end
+
+    return true
+end
+
+-- Only explicitly reviewed, non-sensitive BASE settings may be sent to every client.
+-- Keep this list aligned with the actual options registered in modules/base.lua.
+local PUBLIC_CONFIG = {
+    BASE = {
+        Gamemode = true,
+        Tag = true,
+        CurrencySymbol = true,
+        WebsiteLink = true,
+        DiscordLink = true,
+        Debugg = true,
+        Languages = true,
+        Themes = true,
+    },
+}
+
+local function _buildPublicConfig(configTable)
+    local public = { }
+    for moduleKey, moduleData in _pairs(configTable or { }) do
+        local allowed = PUBLIC_CONFIG[moduleKey]
+        if (allowed and _istable(moduleData)) then
+            local filtered = { }
+            for variable, value in _pairs(moduleData) do
+                if (allowed[variable] == true) then
+                    filtered[variable] = value
+                end
+            end
+            if (_next(filtered) ~= nil) then
+                public[moduleKey] = filtered
+            end
+        end
+    end
+    return public
+end
+
+local function _buildAdminConfig(configTable)
+    local admin = { }
+    for moduleKey, moduleData in _pairs(configTable or { }) do
+        local filtered = { }
+        for variable, value in _pairs(moduleData) do
+            -- Ranks are server-managed.
+            if (not (moduleKey == 'BASE' and variable == 'Ranks')) then
+                filtered[variable] = value
+            end
+        end
+
+        if (_next(filtered) ~= nil) then
+            admin[moduleKey] = filtered
+        end
+    end
+    return admin
+end
+
+local MAX_CONFIG_MODULES = 255
+local MAX_CONFIG_VARIABLES = 255
+
 --- Write config table into an open network message builder.
--- All writes go through the builder so there are no raw net.Write* calls
--- mixed with the DNet channel protocol.
--- @param msg (NetMsg): The open builder returned by DNet:Open().
--- @param configTable (table): Configuration table to serialise.
+-- Returns false if the table exceeds network protocol limits.
 local function _writeConfigTable(msg, configTable)
-    msg:UInt(DTable:Count(configTable), 8)
+    local moduleCount = DTable:Count(configTable)
+    if (moduleCount > MAX_CONFIG_MODULES) then
+        _errorLog(_strFormat('[DanLib] Config sync aborted: %d modules exceed the maximum of %d.', moduleCount, MAX_CONFIG_MODULES))
+        return false
+    end
+
+    for moduleKey, moduleData in _pairs(configTable) do
+        if (not _istable(moduleData)) then
+            _errorLog(_strFormat('[DanLib] Config sync aborted: module "%s" is not a table.', _tostring(moduleKey)))
+            return false
+        end
+
+        local varCount = DTable:Count(moduleData)
+        if (varCount > MAX_CONFIG_VARIABLES) then
+            _errorLog(_strFormat('[DanLib] Config sync aborted: module "%s" contains %d variables; maximum is %d.', moduleKey, varCount, MAX_CONFIG_VARIABLES))
+            return false
+        end
+
+        for variable in _pairs(moduleData) do
+            local variableType = DBase.GetConfigType(moduleKey, variable)
+            if (not variableType or not DanLib.FunctionType[variableType]) then
+                _errorLog(_strFormat('[DanLib] Config sync aborted: unknown type for %s.%s.', moduleKey, variable))
+                return false
+            end
+        end
+    end
+
+    msg:UInt(moduleCount, 8)
 
     for moduleKey, moduleData in _pairs(configTable) do
         msg:Str(moduleKey)
+
         local varCount = DTable:Count(moduleData)
-        if (varCount > 255) then
-            _errorLog(_strFormat('[DanLib] Module "%s" has %d variables — max is 255. Config sync will be broken. Reduce AddOption() calls in this module.', moduleKey, varCount))
-        end
         msg:UInt(varCount, 8)
 
         for variable, value in _pairs(moduleData) do
-            msg:Str(variable)
             local variableType = DBase.GetConfigType(moduleKey, variable)
-            -- Send type on the wire so the client can always consume the value,
-            -- even if the variable is unknown in its local ConfigMeta.
-            msg:Str(variableType or '')
+            msg:Str(variable)
+            msg:Str(variableType)
             DBase.ProcessTypeValue(variableType, value, true)
         end
     end
+
+    return true
 end
 
 --- Send updated config to players
 -- @param pPlayers (table|Player): Target players
 -- @param changedConfig (table): Changed configuration
 local function _sendUpdatedConfig(pPlayers, changedConfig)
-    local msg = DNet:Open('DanLib:SendConfigUpdate')
-    _writeConfigTable(msg, changedConfig)
-    msg:Send(pPlayers)
+    local publicConfig = _buildPublicConfig(changedConfig)
+    if (_next(publicConfig) ~= nil) then
+        local publicMessage = DNet:Open('DanLib:SendConfigUpdate')
+        if (_writeConfigTable(publicMessage, publicConfig)) then
+            publicMessage:Send(pPlayers)
+        end
+    end
+
+    -- Privileged settings updates are delivered only to authorised recipients.
+    local recipients = _istable(pPlayers) and pPlayers or { pPlayers }
+    local adminConfig = _buildAdminConfig(changedConfig)
+    if (_next(adminConfig) ~= nil) then
+        for _, recipient in _ipairs(recipients) do
+            if (_IsValid(recipient) and (DBase.HasPermission(recipient, 'EditSettings') or DBase.HasPermission(recipient, 'AdminPages'))) then
+                local adminMessage = DNet:Open('DanLib:SendAdminConfigUpdate')
+                if (_writeConfigTable(adminMessage, adminConfig)) then
+                    adminMessage:Send(recipient)
+                end
+            end
+        end
+    end
 
     _debugLog('INFO', DBase:L('#config.debug.network.update.sent', {
         players = _istable(pPlayers) and #pPlayers or 1
     }))
 end
 
---- Send complete config to a player
--- @param pPlayer (Player): Target player
-function DBase:SendCompleteConfig(pPlayer)
+-- Send only reviewed public configuration to a player.
+function DBase:SendPublicConfig(pPlayer)
     if (not _IsValid(pPlayer)) then
-        _debugLog('WARNING', DBase:L('#config.debug.network.send.invalid'))
+        return
+    end
+
+    local publicConfig = _buildPublicConfig(DanLib.CONFIG)
+    if (_next(publicConfig) == nil) then
         return
     end
 
     local msg = DNet:Open('DanLib:SendConfig')
-    _writeConfigTable(msg, DanLib.CONFIG)
-    msg:Send(pPlayer)
-
-    _debugLog('INFO', DBase:L('#config.debug.network.complete.sent', {
-        name = pPlayer:Nick()
-    }))
+    if (_writeConfigTable(msg, publicConfig)) then
+        msg:Send(pPlayer)
+    end
 end
+
+-- Send non-public settings only after an explicit, permission-checked request.
+function DBase:SendAdminConfig(pPlayer)
+    if (not _IsValid(pPlayer) or not (DBase.HasPermission(pPlayer, 'EditSettings') or DBase.HasPermission(pPlayer, 'AdminPages'))) then
+        return
+    end
+
+    local adminConfig = _buildAdminConfig(DanLib.CONFIG)
+    if (_next(adminConfig) == nil) then
+        return
+    end
+
+    local msg = DNet:Open('DanLib:SendAdminConfig')
+    if (_writeConfigTable(msg, adminConfig)) then
+        msg:Send(pPlayer)
+    end
+end
+
+local adminConfigRequests = setmetatable({ }, { __mode = 'k' })
+DNet:On('DanLib:RequestAdminConfig', function(_, pPlayer)
+    if (not _IsValid(pPlayer) or not (DBase.HasPermission(pPlayer, 'EditSettings') or DBase.HasPermission(pPlayer, 'AdminPages'))) then
+        return
+    end
+
+    local now = _CurTime()
+    if (now < (adminConfigRequests[pPlayer] or 0)) then
+        return
+    end
+    adminConfigRequests[pPlayer] = now + 2
+    DBase:SendAdminConfig(pPlayer)
+end)
+
+-- Compare configuration values recursively.
+local function _configValuesEqual(a, b, depth, seen)
+    if (a == b) then
+        return true
+    end
+
+    if (_type(a) ~= _type(b) or _type(a) ~= 'table') then
+        return false
+    end
+
+    depth = depth or 0
+    if (depth >= 10) then
+        return false
+    end
+
+    seen = seen or { }
+
+    if (seen[a] == b) then
+        return true
+    end
+
+    seen[a] = b
+
+    for key, value in _pairs(a) do
+        if (not _configValuesEqual(value, b[key], depth + 1, seen)) then
+            return false
+        end
+    end
+
+    for key in _pairs(b) do
+        if (a[key] == nil) then
+            return false
+        end
+    end
+
+    return true
+end
+
+-- Format a configuration value for Discord.
+local function _formatConfigValue(value)
+    local valueType = _type(value)
+    local result
+
+    if (valueType == 'string') then
+        result = '"' .. value .. '"'
+    elseif (valueType == 'table') then
+        local success, json = _pcall(DNetworkUtil.TableToJSON, DNetworkUtil, value)
+        result = (success and json) or '[Table]'
+    else
+        result = _tostring(value)
+    end
+
+    result = _strgsub(result, '[\r\n]', ' ')
+    
+    if (#result > 160) then
+        if (#result > 160) then
+            result = _strsub(result, 1, 157) .. '...'
+        end
+    end
+
+    return result
+end
+
+-- Hide sensitive configuration values in Discord logs.
+local function _isSensitiveConfigVariable(variable)
+    local name = _strgsub(_strgsub(_tostring(variable), '_', ''), '%-', '')
+    name = string.lower(name)
+
+    local sensitivePatterns = {
+        'password',
+        'passwd',
+        'token',
+        'secret',
+        'webhook',
+        'apikey',
+        'privatekey',
+        'authorization',
+        'credential',
+    }
+
+    for _, pattern in _ipairs(sensitivePatterns) do
+        if (_strfind(name, pattern, 1, true)) then
+            return true
+        end
+    end
+
+    return false
+end
+
+local CONFIG_LOG = DanLib.RegisterLog('Configuration', {
+    Name = 'Configuration',
+    Description = 'Logs configuration changes.',
+    Color = Color(255, 165, 0),
+    Priority = 2
+})
 
 --- Main configuration save handler
 -- @param length (number): Network message length
@@ -474,6 +810,8 @@ local function _handleConfigSave(length, pPlayer)
     }))
 
     local receivedConfig = { }
+    local seenModules = { }
+    local seenVariables = { }
     local moduleCount = DNet:UInt(8)
 
     _debugLog('INFO', DBase:L('#config.debug.save.receiving', {
@@ -504,34 +842,48 @@ local function _handleConfigSave(length, pPlayer)
             return
         end
 
+        if (seenModules[moduleKey]) then
+            _logSecurityViolation(pPlayer, 'DUPLICATE_MODULE', _strFormat('Duplicate module in config request: %s', moduleKey))
+            DBase:CreatePopupNotifi(pPlayer, DBase:L('#save.failed'), 'Duplicate configuration module.', 'ERROR', NOTIFICATION_DURATION_SHORT)
+            return
+        end
+
+        seenModules[moduleKey] = true
         receivedConfig[moduleKey] = { }
+        seenVariables[moduleKey] = { }
+
         local varCount = DNet:UInt(8)
 
         for j = 1, varCount do
             local variable = DNet:Str()
-            -- Read the wire type sent by the client; used to safely consume
-            -- the value from the net stream when we need to skip this variable,
-            -- preventing stream misalignment for remaining variables in the loop.
             local wireType = DNet:Str()
 
-            -- SECURITY: Validate variable name
-            local validVarName, varNameError = _validateName(variable, 'variable')
-            if (not validVarName) then
-                -- Consume value to keep stream aligned, then skip this variable
-                if (wireType ~= '' and DanLib.FunctionType[wireType]) then
-                    DBase.ProcessTypeValue(wireType, nil, false)
-                end
+            -- The wire type must be known before the value can be safely consumed.
+            if (wireType == '' or not DanLib.FunctionType[wireType]) then
+                _logSecurityViolation(pPlayer, 'INVALID_WIRE_TYPE', _strFormat('Variable: %s.%s, Wire type: %s', moduleKey, variable, wireType))
+                DBase:CreatePopupNotifi(pPlayer, DBase:L('#save.failed'), 'Invalid configuration value type.', 'ERROR', NOTIFICATION_DURATION_SHORT)
+                -- The remaining message cannot be safely parsed.
+                return
+            end
 
+            -- Always consume the value using the type supplied in the network message.
+            local value = DBase.ProcessTypeValue(wireType, nil, false)
+            if (seenVariables[moduleKey][variable]) then
+                _logSecurityViolation(pPlayer, 'DUPLICATE_VARIABLE', _strFormat('Duplicate variable in config request: %s.%s', moduleKey, variable))
+                DBase:CreatePopupNotifi(pPlayer, DBase:L('#save.failed'), 'Duplicate configuration variable.', 'ERROR', NOTIFICATION_DURATION_SHORT)
+                return
+            end
+            seenVariables[moduleKey][variable] = true
+
+            -- SECURITY: Validate variable name.
+            local validVarName, varNameError = _validateName(variable, 'variable')
+
+            if (not validVarName) then
                 _logSecurityViolation(pPlayer, 'INVALID_VARIABLE_NAME', _strFormat('Variable: %s.%s, Error: %s', moduleKey, variable, varNameError))
                 DBase:CreatePopupNotifi(pPlayer, DBase:L('#save.failed'), varNameError, 'ERROR', NOTIFICATION_DURATION_SHORT)
             else
                 local variableType = DBase.GetConfigType(moduleKey, variable)
                 if (not variableType) then
-                    -- Consume value to keep stream aligned, then skip this variable
-                    if (wireType ~= '' and DanLib.FunctionType[wireType]) then
-                        DBase.ProcessTypeValue(wireType, nil, false)
-                    end
-
                     DBase:CreatePopupNotifi(pPlayer, DBase:L('#save.failed'), DBase:L('#config.error.variable.notfound', {
                         key = moduleKey,
                         variable = variable,
@@ -539,15 +891,14 @@ local function _handleConfigSave(length, pPlayer)
                         variable2 = variable
                     }), 'ERROR', NOTIFICATION_DURATION_LONG)
                     _errorLog(_strFormat('%s tried to save invalid variable: %s.%s', pPlayer:Nick(), moduleKey, variable))
+                elseif (wireType ~= variableType) then
+                    _logSecurityViolation(pPlayer, 'TYPE_MISMATCH', _strFormat('Variable: %s.%s, Expected: %s, Received: %s', moduleKey, variable, variableType, wireType))
+                    DBase:CreatePopupNotifi(pPlayer, DBase:L('#save.failed'), 'Configuration value type mismatch.', 'ERROR', NOTIFICATION_DURATION_SHORT)
                 else
-                    local value = DBase.ProcessTypeValue(variableType, nil, false)
-
-                    -- SECURITY: Validate and sanitize value
+                    -- SECURITY: Validate and sanitize value.
                     local isValid, validationError, sanitizedValue = _validateConfigValue(moduleKey, variable, value)
                     if (not isValid) then
-                        -- Log security violation, skip this variable
                         _logSecurityViolation(pPlayer, 'MALICIOUS_INPUT', _strFormat('%s.%s = %s (Error: %s)', moduleKey, variable, _tostring(value), validationError))
-
                         DBase:CreatePopupNotifi(pPlayer, DBase:L('#save.failed'), DBase:L('#config.error.value.invalid', {
                             key = moduleKey,
                             variable = variable,
@@ -555,14 +906,12 @@ local function _handleConfigSave(length, pPlayer)
                             value = _tostring(value),
                             type = _type(value)
                         }), 'ERROR', NOTIFICATION_DURATION_LONG)
-
                         _errorLog(DBase:L('#config.debug.validator.failed', {
                             module = moduleKey,
                             variable = variable,
                             errorMsg = validationError
                         }))
                     else
-                        -- Use sanitized value
                         if (sanitizedValue ~= nil) then
                             receivedConfig[moduleKey][variable] = sanitizedValue
                         else
@@ -572,18 +921,56 @@ local function _handleConfigSave(length, pPlayer)
                 end
             end
         end
+
+        if (_next(receivedConfig[moduleKey]) == nil) then
+            receivedConfig[moduleKey] = nil
+        end
+    end
+
+    local receivedModuleCount = DTable:Count(receivedConfig)
+    if (receivedModuleCount == 0) then
+        return
+    end
+
+    -- Snapshot disk state before changing memory or writing any module. If a
+    -- snapshot cannot be read, abort while the current configuration is intact.
+    local configFileBackups, backupFailedModule, backupError = _captureConfigFileBackups(receivedConfig)
+    if (not configFileBackups) then
+        backupError = backupError or DBase:L('#config.error.unknown')
+        _errorLog(_strFormat('[DanLib] Could not snapshot config file for module "%s": %s', backupFailedModule, backupError))
+        DBase:CreatePopupNotifi(pPlayer, DBase:L('#save.failed'), DBase:L('#config.save.backup.failed', {
+            module = backupFailedModule,
+            record = backupError
+        }), 'ERROR', NOTIFICATION_DURATION_LONG)
+        return
     end
 
     local configBackup = DTable:Copy(DanLib.CONFIG)
     _debugLog('INFO', DBase:L('#config.debug.save.backup.created'))
 
+    
     local changeCount = 0
+    local changedModules = { }
+
+    -- Compare old and new values before applying changes.
     for moduleKey, moduleData in _pairs(receivedConfig) do
         for variable, newValue in _pairs(moduleData) do
             local oldValue = DanLib.CONFIG[moduleKey][variable]
+            if (not _configValuesEqual(oldValue, newValue)) then
+                changedModules[moduleKey] = changedModules[moduleKey] or { }
+                changedModules[moduleKey][variable] = {
+                    Old = oldValue,
+                    New = newValue
+                }
+                changeCount = changeCount + 1
+            end
             DanLib.CONFIG[moduleKey][variable] = newValue
-            changeCount = changeCount + 1
         end
+    end
+
+    local changedModuleCount = 0
+    for _ in _pairs(changedModules) do
+        changedModuleCount = changedModuleCount + 1
     end
 
     _debugLog('INFO', DBase:L('#config.debug.save.changes.applied', {
@@ -594,9 +981,20 @@ local function _handleConfigSave(length, pPlayer)
     local failedModule = nil
     local writeError = nil
     local successfulWrites = 0
+    local attemptedModules = { }
 
     for moduleKey in _pairs(receivedConfig) do
-        local writeSuccess, errorMsg = _safeWriteConfig(moduleKey, DanLib.CONFIG[moduleKey])
+        attemptedModules[#attemptedModules + 1] = moduleKey
+        -- Catch unexpected file/serialization errors too, so they follow the
+        -- same memory and disk rollback path as ordinary write failures.
+        local writeCallSucceeded, writeSuccess, errorMsg = _pcall(_safeWriteConfig, moduleKey, DanLib.CONFIG[moduleKey])
+        if (not writeCallSucceeded) then
+            success = false
+            failedModule = moduleKey
+            writeError = _tostring(writeSuccess)
+            break
+        end
+
         if (not writeSuccess) then
             success = false
             failedModule = moduleKey
@@ -608,11 +1006,32 @@ local function _handleConfigSave(length, pPlayer)
         _debugLog('INFO', DBase:L('#config.debug.save.module.written', {
             key = moduleKey,
             records = successfulWrites,
-            received = DTable:Count(receivedConfig)
+            received = receivedModuleCount
         }))
     end
 
     if (not success) then
+        local restoredFiles = 0
+        local rollbackFailures = 0
+        local rollbackFailedModules = { }
+        for index = #attemptedModules, 1, -1 do
+            local moduleKey = attemptedModules[index]
+            local restoreCallSucceeded, restoreSuccess, restoreError = _pcall(_restoreConfigFile, moduleKey, configFileBackups[moduleKey])
+
+            if (not restoreCallSucceeded) then
+                restoreError = _tostring(restoreSuccess)
+                restoreSuccess = false
+            end
+
+            if restoreSuccess then
+                restoredFiles = restoredFiles + 1
+            else
+                rollbackFailures = rollbackFailures + 1
+                rollbackFailedModules[#rollbackFailedModules + 1] = moduleKey
+                _errorLog(_strFormat('[DanLib] Failed to restore config file for module "%s": %s', moduleKey, restoreError or DBase:L('#config.error.unknown')))
+            end
+        end
+
         DanLib.CONFIG = configBackup
 
         -- Re-apply __index metatables lost by table.Copy during backup.
@@ -636,8 +1055,12 @@ local function _handleConfigSave(length, pPlayer)
             module = failedModule,
             record = writeError or DBase:L('#config.error.unknown'),
             writes = successfulWrites,
-            received = DTable:Count(receivedConfig),
-            score = changeCount
+            received = receivedModuleCount,
+            score = changeCount,
+            restoreAttempts = #attemptedModules,
+            restored = restoredFiles,
+            rollbackFailures = rollbackFailures,
+            rollbackModules = (#rollbackFailedModules > 0) and DTable:Concat(rollbackFailedModules, ', ') or '-'
         }), 'ERROR', NOTIFICATION_DURATION_LONG)
 
         _errorLog(DBase:L('#config.debug.save.rollback', {
@@ -649,20 +1072,60 @@ local function _handleConfigSave(length, pPlayer)
         return
     end
 
+    if (changeCount > 0) then
+        local embed = DanLib.NewEmbed()
+            :SetTitle(DBase:L('#log.configuration.name'))
+            :SetDescription(DBase:L('#log.configuration.description'))
+            :AddField('Administrator', pPlayer:Nick(), true)
+            :AddField('SteamID', pPlayer:SteamID(), true)
+            :AddField('Changed Modules', _tostring(changedModuleCount), true)
+            :AddField('Changed Variables', _tostring(changeCount), true)
+
+        local details = { }
+        local maxDetailsLength = 900
+
+        for moduleKey, variables in _pairs(changedModules) do
+            details[#details + 1] = '**' .. moduleKey .. '**'
+
+            for variable, values in _pairs(variables) do
+                local oldValue
+                local newValue
+
+                if _isSensitiveConfigVariable(variable) then
+                    oldValue = '[Hidden]'
+                    newValue = '[Hidden]'
+                else
+                    oldValue = _formatConfigValue(values.Old)
+                    newValue = _formatConfigValue(values.New)
+                end
+
+                details[#details + 1] = _strFormat('`%s`: %s → %s', variable, oldValue, newValue)
+            end
+            details[#details + 1] = ''
+        end
+
+        local detailsText = DTable:Concat(details, '\n')
+        if (#detailsText > maxDetailsLength) then
+        detailsText = _strsub(detailsText, 1, maxDetailsLength) .. '\n... (additional changes omitted)'
+        end
+
+        embed:AddField('Detailed Changes', detailsText, false)
+        CONFIG_LOG:Send(embed)
+    end
+
     _sendUpdatedConfig(DPlayerUtil:GetAll(), receivedConfig)
     DHook:Run('DanLib:HooksConfigUpdated', pPlayer, receivedConfig)
-
     DBase:CreatePopupNotifi(pPlayer, DBase:L('#config.saved'), DBase:L('#config.all.saved'), 'CONFIRM', NOTIFICATION_DURATION_SHORT)
 
     _debugLog('SUCCESS', DBase:L('#config.debug.save.success', {
         name = pPlayer:Nick(),
-        score = DTable:Count(receivedConfig),
+        score = receivedModuleCount,
         score2 = changeCount
     }))
 end
 DNet:On('DanLib:RequestSaveConfigChanges', _handleConfigSave)
 
---- Clean up per-player tracking tables on disconnect to prevent memory leaks.
+-- Clean up per-player tracking tables on disconnect to prevent memory leaks.
 DHook:Add('PlayerDisconnected', 'DanLib.Config.CleanupPlayer', function(pPlayer)
     if (not _IsValid(pPlayer)) then
         return

@@ -1,544 +1,660 @@
 /***
  *   @addon         DanLib
- *   @component     UI Gtid
+ *   @component     UI GridPanel
  *   @license       MIT License
- *   @version       1.0.6
- *   @release_date  10/04/2023
- *   @author        denchik, CastleKeeper
+ *   @version       1.1.0
+ *   @description   Scrollable grid panel with automatic layout, sorting, and optional cell animations.
  *
- *   @contact       
- *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
- *                  GitHub: https://github.com/denchik5133
- *                
- *   @description   This function creates a grid panel with customizable margins, columns, and maximum height.
- *                  Enhanced version with scrollbar fixes, sorting, and animation support.
- *
- *   @attributes
- *                  - horizontalMargin: The horizontal margin between cells.
- *                  - verticalMargin: The vertical margin between rows.
- *                  - columns: The number of columns in the grid.
- *                  - maxHeight: The maximum height of the grid panel.
- *                  - animationEnabled: Enable/disable smooth animations.
- *                  - sortFunction: Custom sorting function for grid elements.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
+ *   @api            DanLib.UI.GridPanel
+ *                   DanLib.Func.CreateUIGridPanel(parent, options)
+ *                   DanLib.Func.CreateGridPanel(parent, options) -- legacy factory
  */
 
 
 
 local DBase = DanLib.Func
 local DTable = DanLib.Table
-local DUtils = DanLib.Utils
 local DTimer = DanLib.Timer
 local DCustomUtils = DanLib.CustomUtils.Create
+local PANEL, Constructor = DanLib.UiPanel()
 
 local _IsValid = IsValid
 local _pairs = pairs
 local _ipairs = ipairs
+local _insert = table.insert
+local _remove = table.remove
 local _max = math.max
+local _abs = math.abs
+local _floor = math.floor
+local _CurTime = CurTime
+local _Lerp = Lerp
+local _pow = math.pow
+local _isfunction = isfunction
+local _isnumber = isnumber
+local _isstring = isstring
+local _istable = istable
+local _ErrorNoHalt = ErrorNoHalt
+local _math = math
 
--- Animation easing functions
+local GridAnimationCounter = 0
+local gridClassRegistered = false
+
+local function GetGridAnimationTimerName()
+    local timerName
+    repeat
+        GridAnimationCounter = GridAnimationCounter + 1
+        timerName = 'DanLibGrid_Animation_' .. GridAnimationCounter
+    until (not DTimer:Exists(timerName))
+
+    return timerName
+end
+
 local AnimationEasing = {
-    Linear = function(t) return t end,
-    EaseIn = function(t) return t * t end,
-    EaseOut = function(t) return 1 - (1 - t) * (1 - t) end,
-    EaseInOut = function(t) 
-        return t < 0.5 and 2 * t * t or 1 - math.pow(-2 * t + 2, 2) / 2
+    Linear = function(t)
+        return t
+    end,
+    EaseIn = function(t)
+        return t * t
+    end,
+    EaseOut = function(t)
+        return 1 - (1 - t) * (1 - t)
+    end,
+    EaseInOut = function(t)
+        return t < 0.5 and 2 * t * t or 1 - _pow(-2 * t + 2, 2) / 2
     end
 }
 
-function DBase.CreateGridPanel(parent)
-    -- Create a scrollable panel as the base for the grid
-    local PANEL = DCustomUtils(parent, 'DanLib.UI.Scroll')
+PANEL:Accessor('HorizontalMargin', Constructor.Number, {
+    default = 4,
+    validate = function(_, value)
+        return _isnumber(value) and value >= 0
+    end
+})
+PANEL:Accessor('VerticalMargin', Constructor.Number, {
+    default = 4,
+    validate = function(_, value) return
+        _isnumber(value) and value >= 0
+    end
+})
+PANEL:Accessor('Columns', Constructor.Number, {
+    default = 1,
+    validate = function(_, value) return
+        _isnumber(value) and value >= 1 and value % 1 == 0
+    end
+})
+PANEL:Accessor('MaxHeight', Constructor.Number, {
+    default = 0,
+    validate = function(_, value) return
+        _isnumber(value) and value >= 0
+    end
+})
+PANEL:Accessor('AnimationDuration', Constructor.Number, {
+    default = 0.4,
+    validate = function(_, value) return
+        _isnumber(value) and value >= 0
+    end
+})
+PANEL:Accessor('AnimationDelay', Constructor.Number, {
+    default = 0.08,
+    validate = function(_, value) return
+        _isnumber(value) and value >= 0
+    end
+})
+PANEL:Accessor('AnimationEasing', Constructor.String, {
+    default = 'EaseOut'
+})
 
-    -- Define accessors for grid panel attributes
-    AccessorFunc(PANEL, 'horizontalMargin', 'HorizontalMargin', FORCE_NUMBER)
-    AccessorFunc(PANEL, 'verticalMargin', 'VerticalMargin', FORCE_NUMBER)
-    AccessorFunc(PANEL, 'columns', 'Columns', FORCE_NUMBER)
-    AccessorFunc(PANEL, 'maxHeight', 'MaxHeight', FORCE_NUMBER)
-    AccessorFunc(PANEL, 'animationDuration', 'AnimationDuration', FORCE_NUMBER)
-    AccessorFunc(PANEL, 'animationDelay', 'AnimationDelay', FORCE_NUMBER)
-    AccessorFunc(PANEL, 'animationEasing', 'AnimationEasing', FORCE_STRING)
+function PANEL:Init()
+    self.Rows = { }
+    self.Cells = { }
+    self.AnimationQueue = { }
+    self.SortFunction = nil
+    self.ScrollbarWidth = 0
+    self.LastContentHeight = 0
+    self.ContentHeightCache = nil
+    self.NextContentHeightCheck = 0
+    self.AnimationTimerName = GetGridAnimationTimerName()
 
-    -- Set default values
-    PANEL:SetHorizontalMargin(4)
-    PANEL:SetVerticalMargin(4)
-    PANEL:SetAnimationDuration(0.4)
-    PANEL:SetAnimationDelay(0.08)
-    PANEL:SetAnimationEasing('EaseOut')
+    -- Accessor defaults are assigned explicitly so initialization also works
+    -- with DanLib builds that do not pre-populate accessor defaults.
+    self:SetHorizontalMargin(4)
+    self:SetVerticalMargin(4)
+    self:SetColumns(1)
+    self:SetMaxHeight(0)
+    self:SetAnimationDuration(0.4)
+    self:SetAnimationDelay(0.08)
+    self:SetAnimationEasing('EaseOut')
+end
 
-    -- Initialize data structures
-    PANEL.Rows = { }
-    PANEL.Cells = { }
-    PANEL.SortData = { }
-    PANEL.AnimationQueue = { }
-    PANEL.ScrollbarWidth = 0
-    PANEL.LastContentHeight = 0
+-- Invalidates the short-lived row-height cache after content changes.
+function PANEL:InvalidateContentHeight()
+    self.ContentHeightCache = nil
+    self.NextContentHeightCheck = 0
+end
 
-    -- Check if scrollbar is actually needed and visible
-    function PANEL:GetScrollbarWidth()
-        local contentHeight = self:GetContentHeight()
-        local panelHeight = self:GetTall()
-        
-        -- Only reserve space if scrollbar is actually needed
-        if (contentHeight > panelHeight) then
-            local vbar = self:GetVBar()
-            if _IsValid(vbar) then
-                return vbar:GetWide()
-            end
-            return 16 -- Standard scrollbar width fallback
-        end
-        return 0 -- No scrollbar needed
+function PANEL:OnHorizontalMarginChange()
+    if self._gridInitializingOptions then
+        return
     end
 
-    -- Scrollbar detection and width calculation
-    function PANEL:UpdateScrollbarWidth()
-        local oldWidth = self.ScrollbarWidth
-        local contentHeight = self:GetContentHeight()
-        local panelHeight = self:GetTall()
-        
-        -- Check if scrollbar is needed
-        if (contentHeight > panelHeight) then
-            -- Scrollbar is present, measure its width
-            local vbar = self:GetVBar()
-            if (_IsValid(vbar) and vbar:IsVisible()) then
-                self.ScrollbarWidth = vbar:GetWide()
-            else
-                self.ScrollbarWidth = 16 -- Default fallback
-            end
+    self:RecalculateLayout()
+end
+
+function PANEL:OnVerticalMarginChange()
+    if self._gridInitializingOptions then
+        return
+    end
+
+    for _, row in _pairs(self.Rows or { }) do
+        if _IsValid(row) then
+            row:PinMargin(TOP, nil, nil, nil, DBase:Scale(self:GetVerticalMargin()))
+        end
+    end
+    self:InvalidateContentHeight()
+    self:InvalidateLayout()
+end
+
+function PANEL:OnColumnsChange()
+    if self._gridInitializingOptions then
+        return
+    end
+
+    self:RecalculateLayout()
+end
+
+-- Returns the width reserved by the vertical scrollbar when one is needed.
+function PANEL:GetScrollbarWidth()
+    if (self:GetContentHeight() <= self:GetTall()) then
+        return 0
+    end
+
+    local vbar = self:GetVBar()
+    if _IsValid(vbar) then
+        return vbar:GetWide()
+    end
+
+    return 16
+end
+
+-- Updates the cached scrollbar width and relayouts only when it changes.
+function PANEL:UpdateScrollbarWidth()
+    local oldWidth = self.ScrollbarWidth
+    local contentHeight = self:GetContentHeight()
+    local vbar = self:GetVBar()
+
+    if (contentHeight > self:GetTall()) then
+        if (_IsValid(vbar) and vbar:IsVisible()) then
+            self.ScrollbarWidth = vbar:GetWide()
         else
-            self.ScrollbarWidth = 0
+            self.ScrollbarWidth = _IsValid(vbar) and vbar:GetWide() or 16
         end
-
-        -- If scrollbar width changed, recalculate layout
-        if (oldWidth ~= self.ScrollbarWidth) then
-            self:RecalculateLayout()
-        end
-    end
-
-    -- Get available width - subtract scrollbar only when it exists
-    function PANEL:GetAvailableWidth()
-        local scrollbarWidth = self:GetScrollbarWidth()
-        local safetyMargin = scrollbarWidth > 0 and 4 or 0 -- Safety margin only when scrollbar present
-        return _max(50, self:GetWide() - scrollbarWidth - safetyMargin)
-    end
-
-    -- Method to get the content height
-    function PANEL:GetContentHeight()
-        local totalHeight = 0
-        for _, row in _pairs(self.Rows) do
-            if _IsValid(row) then
-                totalHeight = totalHeight + row:GetTall() + DBase:Scale(self:GetVerticalMargin())
-            end
-        end
-        return _max(0, totalHeight - DBase:Scale(self:GetVerticalMargin()))
-    end
-
-    -- Recalculate layout for all cells
-    function PANEL:RecalculateLayout()
-        local slots = self:GetColumns()
-        local margin = self:GetHorizontalMargin()
-        local availableWidth = self:GetAvailableWidth() - margin * (slots - 1)
-        local cellWidth = availableWidth / slots
-
-        for _, cell in _pairs(self.Cells) do
-            if (_IsValid(cell) and not cell.CustomWidth) then
-                cell:SetWide(cellWidth)
-            end
-        end
-
-        self:InvalidateLayout(true)
-    end
-
-    -- Animation system
-    function PANEL:StartAnimation()
-        -- Clear existing animations
-        self:StopAnimation()
-
-        local animDuration = self:GetAnimationDuration()
-        local animDelay = self:GetAnimationDelay()
-        local easingFunc = AnimationEasing[self:GetAnimationEasing()] or AnimationEasing.EaseOut
-
-        -- Animate each cell sequentially
-        for i, cell in _ipairs(self.Cells) do
-            if _IsValid(cell) then
-                local startTime = CurTime() + (i - 1) * animDelay
-                local endTime = startTime + animDuration
-                
-                -- Store original alpha
-                cell.OriginalAlpha = cell:GetAlpha()
-                cell:SetAlpha(0)
-
-                -- Create animation data
-                local animData = {
-                    cell = cell,
-                    startTime = startTime,
-                    endTime = endTime,
-                    startAlpha = 0,
-                    endAlpha = cell.OriginalAlpha or 255,
-                    easingFunc = easingFunc,
-                    timerName = 'DanLibGrid_Anim_' .. i
-                }
-
-                DTable:Add(self.AnimationQueue, animData)
-
-                -- Start the animation timer
-                DTimer:Create(animData.timerName, 0, 0, function()
-                    if (not _IsValid(cell)) then
-                        DTimer:Remove(animData.timerName)
-                        return
-                    end
-
-                    local currentTime = CurTime()
-                    if (currentTime < animData.startTime) then
-                        return
-                    end
-
-                    if (currentTime >= animData.endTime) then
-                        cell:SetAlpha(animData.endAlpha)
-                        DTimer:Remove(animData.timerName)
-                        return
-                    end
-
-                    local progress = (currentTime - animData.startTime) / animDuration
-                    local easedProgress = animData.easingFunc(progress)
-                    local currentAlpha = Lerp(easedProgress, animData.startAlpha, animData.endAlpha)
-                    
-                    cell:SetAlpha(currentAlpha)
-                end)
-            end
-        end
-    end
-
-    -- Stop all animations
-    function PANEL:StopAnimation()
-        for _, animData in _pairs(self.AnimationQueue) do
-            if animData.timerName then
-                DTimer:Remove(animData.timerName)
-            end
-
-            if _IsValid(animData.cell) then
-                animData.cell:SetAlpha(animData.cell.OriginalAlpha or 255)
-            end
-        end
-        self.AnimationQueue = { }
-    end
-
-    -- Sorting functionality
-    function PANEL:SetSortFunction(sortFunc)
-        self.SortFunction = sortFunc
-    end
-
-    function PANEL:Sort(sortFunc)
-        if (not sortFunc and not self.SortFunction) then
-            DBase:PrintType('DanLib Grid', 'Nosort function provided')
-            return
-        end
-
-        local actualSortFunc = sortFunc or self.SortFunction
-        
-        -- Create sortable data array
-        local sortableData = { }
-        for i, cell in _ipairs(self.Cells) do
-            DTable:Add(sortableData, {
-                cell = cell,
-                data = cell.SortData or { },
-                index = i
-            })
-        end
-
-        -- Sort the data
-        DTable:Sort(sortableData, function(a, b)
-            return actualSortFunc(a.data, b.data, a.cell, b.cell)
-        end)
-
-        -- Rebuild the grid with sorted order
-        local sortedCells = { }
-        for _, item in _ipairs(sortableData) do
-            DTable:Add(sortedCells, item.cell)
-        end
-
-        self:RebuildGrid(sortedCells)
-    end
-
-    -- Rebuild grid with new cell order
-    function PANEL:RebuildGrid(newCellOrder)
-        -- Clear existing rows
-        for _, row in _pairs(self.Rows) do
-            if _IsValid(row) then
-                row:Remove()
-            end
-        end
-        self.Rows = { }
-
-        -- Update cells array
-        if newCellOrder then
-            self.Cells = newCellOrder
-        end
-
-        -- Re-add cells in new order
-        local tempCells = DTable:Copy(self.Cells)
-        self.Cells = { }
-
-        for _, cell in _ipairs(tempCells) do
-            if _IsValid(cell) then
-                self:AddCellToGrid(cell, cell.CustomWidth, cell.CustomHeight)
-            end
-        end
-
-        self:UpdateScrollbarWidth()
-        self:StartAnimation()
-    end
-
-    -- Internal method to add cell to grid
-    function PANEL:AddCellToGrid(panel, customWidth, customHeight)
-        local slots = self:GetColumns()
-        local index = math.floor(#self.Cells / slots) + 1
-        local margin = self:GetHorizontalMargin()
-
-        -- Create a new row if it doesn't exist
-        self.Rows[index] = self.Rows[index] or self:CreateRow()
-
-        -- Set the panel's parent and dock it
-        panel:CustomUtils()
-        panel:SetParent(self.Rows[index])
-        panel:PinMargin(LEFT, nil, nil, (#self.Rows[index].Items + 1 < slots) and margin or 0)
-
-        -- Calculate width with scrollbar consideration
-        if (not customWidth) then
-            local availableWidth = self:GetAvailableWidth()
-            local totalMarginWidth = margin * _max(0, slots - 1)
-            local cellWidth = _max(10, (availableWidth - totalMarginWidth) / slots)
-            panel:SetWide(cellWidth)
-            panel.CustomWidth = false
-            
-            -- Dynamic width updating with proper calculations
-            panel.PerformLayout = function()
-                if not panel.CustomWidth then
-                    local newAvailableWidth = self:GetAvailableWidth()
-                    local newTotalMarginWidth = margin * _max(0, slots - 1)
-                    local newCellWidth = _max(10, (newAvailableWidth - newTotalMarginWidth) / slots)
-                    panel:SetWide(newCellWidth)
-                end
-            end
-        else
-            panel.CustomWidth = true
-        end
-
-        if customHeight then
-            panel.CustomHeight = true
-        end
-
-        -- Store the panel in the row and cells
-        DTable:Add(self.Rows[index].Items, panel)
-        DTable:Add(self.Cells, panel)
-
-        -- Calculate the height of the row
-        self:CalculateRowHeight(self.Rows[index])
-    end
-
-    -- Enhanced AddCell method
-    function PANEL:AddCell(panel, width, height, sortData)
-        -- Store sort data
-        if sortData then
-            panel.SortData = sortData
-        end
-
-        self:AddCellToGrid(panel, width, height)
-        self:UpdateScrollbarWidth()
-    end
-
-    -- Calculate the heights of all rows
-    function PANEL:CalculateRows()
-        for _, row in _pairs(self.Rows) do
-            if _IsValid(row) then
-                self:CalculateRowHeight(row)
-            end
-        end
-    end
-
-    -- Auto-size the grid panel
-    function PANEL:AutoSize()
-        local totalHeight = self:GetContentHeight()
-
-        -- Respect the maximum height if set
-        if (self:GetMaxHeight() and self:GetMaxHeight() ~= 0) then
-            totalHeight = math.min(totalHeight, DBase:Scale(self:GetMaxHeight()))
-        end
-
-        self:SetTall(totalHeight)
-
-        -- Adjust parent height if necessary
-        if (_IsValid(self:GetParent()) and self:GetParent():GetName() == 'EditablePanel') then
-            self:GetParent():SetTall(totalHeight + (self:GetTopMargin() or 0))
-        end
-
-        self:UpdateScrollbarWidth()
-        return totalHeight
-    end
-
-    -- Create a new row
-    function PANEL:CreateRow()
-        local row = self:Add('EditablePanel'):CustomUtils()
-        row:PinMargin(TOP, nil, nil, nil, DBase:Scale(self:GetVerticalMargin()))
-        row.Items = { }
-        return row
-    end
-
-    -- Calculate the height of a row
-    function PANEL:CalculateRowHeight(row)
-        if (not _IsValid(row)) then
-            return
-        end
-        
-        local height = 0
-        for _, cell in _pairs(row.Items) do
-            if _IsValid(cell) then
-                height = _max(height, cell:GetTall())
-            end
-        end
-        row:SetTall(height)
-    end
-
-    -- Skip a cell by adding an empty panel
-    function PANEL:Skip()
-        local cell = DCustomUtils()
-        self:AddCell(cell)
-    end
-
-    -- Clear all cells and rows
-    function PANEL:Clear()
-        self:StopAnimation()
-        
-        for _, row in _pairs(self.Rows) do
-            if _IsValid(row) then
-                for _, cell in _pairs(row.Items) do
-                    if _IsValid(cell) then
-                        cell:Remove()
-                    end
-                end
-                row:Remove()
-            end
-        end
-        
-        self.Cells = { }
-        self.Rows = { }
-        self.SortData = { }
+    else
         self.ScrollbarWidth = 0
     end
 
-    -- Enhanced Think method for scrollbar monitoring
-    local oldThink = PANEL.Think
-    function PANEL:Think()
-        if oldThink then
-            oldThink(self)
-        end
-        
-        -- Monitor content height changes
-        local currentContentHeight = self:GetContentHeight()
-        if (self.LastContentHeight ~= currentContentHeight) then
-            self.LastContentHeight = currentContentHeight
-            self:UpdateScrollbarWidth()
+    if (oldWidth ~= self.ScrollbarWidth) then
+        self:RecalculateLayout()
+    end
+end
+
+-- Returns the width available to grid cells after scrollbar spacing.
+function PANEL:GetAvailableWidth()
+    local scrollbarWidth = self:GetScrollbarWidth()
+    local safetyMargin = scrollbarWidth > 0 and 4 or 0
+    return _max(50, self:GetWide() - scrollbarWidth - safetyMargin)
+end
+
+-- Gets the total height of all rows, cached briefly to avoid repeated scans.
+function PANEL:GetContentHeight()
+    local currentTime = _CurTime()
+    if (self.ContentHeightCache ~= nil and currentTime < self.NextContentHeightCheck) then
+        return self.ContentHeightCache
+    end
+
+    local totalHeight = 0
+    local verticalMargin = DBase:Scale(self:GetVerticalMargin())
+    for _, row in _pairs(self.Rows) do
+        if _IsValid(row) then
+            totalHeight = totalHeight + row:GetTall() + verticalMargin
         end
     end
 
-    -- Override PerformLayout to handle scrollbar changes
-    local oldPerformLayout = PANEL.PerformLayout
-    function PANEL:PerformLayout(...)
-        if oldPerformLayout then oldPerformLayout(self, ...) end
+    self.ContentHeightCache = _max(0, totalHeight - verticalMargin)
+    self.NextContentHeightCheck = currentTime + 0.1
+    return self.ContentHeightCache
+end
+
+-- Recalculates auto-width cells and their row margins.
+function PANEL:RecalculateLayout()
+    local slots = _max(1, self:GetColumns())
+    local margin = self:GetHorizontalMargin()
+    local cellWidth = _max(10, (self:GetAvailableWidth() - margin * (slots - 1)) / slots)
+
+    for _, row in _pairs(self.Rows) do
+        if _IsValid(row) then
+            for index, cell in _ipairs(row.Items) do
+                if _IsValid(cell) then
+                    cell:PinMargin(LEFT, nil, nil, (index < slots) and margin or 0)
+                    if (not cell.CustomWidth and _abs(cell:GetWide() - cellWidth) >= 1) then
+                        cell:SetWide(cellWidth)
+                    end
+                end
+            end
+        end
+    end
+
+    self:InvalidateLayout(true)
+    return self
+end
+
+-- Starts a staggered fade-in animation using a single timer per grid.
+function PANEL:StartAnimation()
+    self:StopAnimation()
+
+    local animDuration = self:GetAnimationDuration()
+    local animDelay = self:GetAnimationDelay()
+    local easingFunc = AnimationEasing[self:GetAnimationEasing()] or AnimationEasing.EaseOut
+
+    for index, cell in _ipairs(self.Cells) do
+        if _IsValid(cell) then
+            local startTime = _CurTime() + (index - 1) * animDelay
+            local originalAlpha = cell:GetAlpha()
+            cell.OriginalAlpha = originalAlpha
+            cell:SetAlpha(0)
+
+            _insert(self.AnimationQueue, {
+                cell = cell,
+                startTime = startTime,
+                endTime = startTime + animDuration,
+                startAlpha = 0,
+                endAlpha = originalAlpha,
+                easingFunc = easingFunc
+            })
+        end
+    end
+
+    if (#self.AnimationQueue == 0) then
+        return self
+    end
+
+    local timerName = self.AnimationTimerName
+    DTimer:Create(timerName, 0, 0, function()
+        if (not _IsValid(self)) then
+            DTimer:Remove(timerName)
+            return
+        end
+
+        local currentTime = _CurTime()
+        for index = #self.AnimationQueue, 1, -1 do
+            local animData = self.AnimationQueue[index]
+            local cell = animData.cell
+
+            if (not _IsValid(cell)) then
+                _remove(self.AnimationQueue, index)
+            elseif (currentTime >= animData.endTime or animDuration <= 0) then
+                cell:SetAlpha(animData.endAlpha)
+                _remove(self.AnimationQueue, index)
+            elseif (currentTime >= animData.startTime) then
+                local progress = (currentTime - animData.startTime) / animDuration
+                local easedProgress = animData.easingFunc(progress)
+                cell:SetAlpha(_Lerp(easedProgress, animData.startAlpha, animData.endAlpha))
+            end
+        end
+
+        if (#self.AnimationQueue == 0) then
+            DTimer:Remove(timerName)
+        end
+    end)
+
+    return self
+end
+
+-- Stops an active fade-in and restores each cell's original alpha.
+function PANEL:StopAnimation()
+    if self.AnimationTimerName then
+        DTimer:Remove(self.AnimationTimerName)
+    end
+
+    for _, animData in _pairs(self.AnimationQueue or { }) do
+        if _IsValid(animData.cell) then
+            local originalAlpha = animData.cell.OriginalAlpha
+            animData.cell:SetAlpha(originalAlpha ~= nil and originalAlpha or 255)
+        end
+    end
+    self.AnimationQueue = { }
+    return self
+end
+
+function PANEL:SetSortFunction(sortFunc)
+    self.SortFunction = _isfunction(sortFunc) and sortFunc or nil
+    return self
+end
+
+-- Sorts cells by their associated sort data and rebuilds the rows.
+function PANEL:Sort(sortFunc)
+    local actualSortFunc = sortFunc or self.SortFunction
+    if (not _isfunction(actualSortFunc)) then
+        DBase:PrintType('DanLib Grid', 'No sort function provided')
+        return self
+    end
+
+    local sortableData = { }
+    for index, cell in _ipairs(self.Cells) do
+        _insert(sortableData, {
+            cell = cell,
+            data = cell.SortData or { },
+            index = index
+        })
+    end
+
+    DTable:Sort(sortableData, function(a, b)
+        return actualSortFunc(a.data, b.data, a.cell, b.cell)
+    end)
+
+    local sortedCells = { }
+    for _, item in _ipairs(sortableData) do
+        _insert(sortedCells, item.cell)
+    end
+
+    self:RebuildGrid(sortedCells)
+    return self
+end
+
+-- Rebuilds the grid without destroying the cells being reordered.
+function PANEL:RebuildGrid(newCellOrder, animate)
+    local orderedCells = newCellOrder or self.Cells
+    local cells = { }
+
+    for _, cell in _ipairs(orderedCells) do
+        if _IsValid(cell) then
+            _insert(cells, {
+                panel = cell,
+                customWidth = cell.CustomWidth == true,
+                customHeight = cell.CustomHeight == true
+            })
+        end
+    end
+
+    for _, row in _pairs(self.Rows) do
+        if _IsValid(row) then
+            for _, cell in _ipairs(row.Items or { }) do
+                if _IsValid(cell) then
+                    cell:SetParent(nil)
+                end
+            end
+            row:Remove()
+        end
+    end
+
+    self.Rows = { }
+    self.Cells = { }
+    self:InvalidateContentHeight()
+
+    for _, entry in _ipairs(cells) do
+        self:AddCellToGrid(entry.panel, entry.customWidth, entry.customHeight)
+    end
+
+    self:UpdateScrollbarWidth()
+    if (animate ~= false) then
+        self:StartAnimation()
+    end
+
+    return self
+end
+
+-- Internal helper that places one cell in the correct row.
+function PANEL:AddCellToGrid(panel, customWidth, customHeight)
+    if (not _IsValid(panel)) then
+        return self
+    end
+
+    local slots = _max(1, self:GetColumns())
+    local index = _floor(#self.Cells / slots) + 1
+    local margin = self:GetHorizontalMargin()
+    local row = self.Rows[index]
+    if (not _IsValid(row)) then
+        row = self:CreateRow()
+        self.Rows[index] = row
+    end
+
+    panel:CustomUtils()
+    panel:SetParent(row)
+    panel:PinMargin(LEFT, nil, nil, (#row.Items + 1 < slots) and margin or 0)
+
+    if customWidth then
+        panel.CustomWidth = true
+    else
+        panel.CustomWidth = false
+    end
+
+    panel.CustomHeight = customHeight == true
+    if (panel.SortData == nil) then
+        panel.SortData = { }
+    end
+
+    _insert(row.Items, panel)
+    _insert(self.Cells, panel)
+
+    local availableWidth = self:GetAvailableWidth()
+    local cellWidth = _max(10, (availableWidth - margin * _max(0, slots - 1)) / slots)
+    if (not panel.CustomWidth) then
+        panel:SetWide(cellWidth)
+    end
+
+    self:CalculateRowHeight(row)
+    self:InvalidateContentHeight()
+    return self
+end
+
+-- Adds a panel cell; width and height arguments are legacy boolean flags.
+function PANEL:AddCell(panel, keepCustomWidth, keepCustomHeight, sortData)
+    if (not _IsValid(panel)) then
+        return self
+    end
+
+    if (sortData ~= nil) then
+        panel.SortData = sortData
+    end
+
+    self:AddCellToGrid(panel, keepCustomWidth, keepCustomHeight)
+    self:UpdateScrollbarWidth()
+    return self
+end
+
+-- Recalculates the height of every existing row.
+function PANEL:CalculateRows()
+    for _, row in _pairs(self.Rows) do
+        if _IsValid(row) then
+            self:CalculateRowHeight(row)
+        end
+    end
+    self:InvalidateContentHeight()
+    self:UpdateScrollbarWidth()
+    return self
+end
+
+-- Sizes the grid to its content, optionally capped by MaxHeight.
+function PANEL:AutoSize()
+    local totalHeight = self:GetContentHeight()
+    local maxHeight = self:GetMaxHeight()
+    if (maxHeight > 0) then
+        totalHeight = _math.min(totalHeight, DBase:Scale(maxHeight))
+    end
+
+    self:SetTall(totalHeight)
+
+    local parent = self:GetParent()
+    if (_IsValid(parent) and parent:GetName() == 'EditablePanel') then
+        parent:SetTall(totalHeight + (self:GetTopMargin() or 0))
+    end
+
+    self:UpdateScrollbarWidth()
+    return totalHeight
+end
+
+-- Creates one row in the scroll canvas.
+function PANEL:CreateRow()
+    local row = self:Add('EditablePanel'):CustomUtils()
+    row:PinMargin(TOP, nil, nil, nil, DBase:Scale(self:GetVerticalMargin()))
+    row.Items = { }
+    return row
+end
+
+-- Recalculates and applies the row height from its tallest cell.
+function PANEL:CalculateRowHeight(row)
+    if (not _IsValid(row)) then
+        return self
+    end
+
+    local height = 0
+    for _, cell in _ipairs(row.Items) do
+        if _IsValid(cell) then
+            height = _max(height, cell:GetTall())
+        end
+    end
+
+    if (row:GetTall() ~= height) then
+        row:SetTall(height)
+        self:InvalidateContentHeight()
+    end
+    return self
+end
+
+-- Adds an empty cell to leave a blank grid position.
+function PANEL:Skip()
+    self:AddCell(DCustomUtils())
+    return self
+end
+
+-- Removes all cells and rows from the grid.
+function PANEL:Clear()
+    self:StopAnimation()
+
+    for _, row in _pairs(self.Rows) do
+        if _IsValid(row) then
+            for _, cell in _ipairs(row.Items or { }) do
+                if _IsValid(cell) then
+                    cell:Remove()
+                end
+            end
+            row:Remove()
+        end
+    end
+
+    self.Cells = { }
+    self.Rows = { }
+    self.ScrollbarWidth = 0
+    self.LastContentHeight = 0
+    self:InvalidateContentHeight()
+    self:InvalidateLayout(true)
+    return self
+end
+
+function PANEL:Think()
+    local scrollClass = vgui.GetControlTable('DanLib.UI.Scroll')
+    if (scrollClass and scrollClass.Think) then
+        scrollClass.Think(self)
+    end
+
+    local currentContentHeight = self:GetContentHeight()
+    if (self.LastContentHeight ~= currentContentHeight) then
+        self.LastContentHeight = currentContentHeight
         self:UpdateScrollbarWidth()
     end
-
-    -- Cleanup on removal
-    function PANEL:OnRemove()
-        self:StopAnimation()
-        self:Clear()
-    end
-
-    return PANEL
 end
 
--- Demo function (updated to show new features)
-local function gridDemo()
-    local Frame = DBase.CreateUIFrame()
-    Frame:SetSize(500, 500)
-    Frame:Center()
-    Frame:MakePopup()
-    Frame:SetTitle('Enhanced Grid Panel Demo')
-
-    local Grid = DBase.CreateGridPanel(Frame)
-    Grid:Pin(FILL, 10)
-    Grid:SetColumns(3)
-    Grid:SetHorizontalMargin(6)
-    Grid:SetVerticalMargin(6)
-
-    -- Add test panels with sort data
-    for i = 1, 30 do
-        local Panel = DCustomUtils()
-        Panel:SetTall(60)
-        Panel:ApplyBackground(DBase:Theme('secondary_dark'), 6)
-        Panel:ApplyEvent(nil, function(sl, w, h)
-            draw.SimpleText('Panel #' .. i, 'danlib_font_16', w * 0.5, h * 0.35, DBase:Theme('text'), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-            draw.SimpleText('Value: ' .. (i * 7) % 100, 'danlib_font_14', w * 0.5, h * 0.65, DBase:Theme('title'), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-        end)
-        
-        -- Add sort data
-        local sortData = {
-            index = i,
-            value = (i * 7) % 100,
-            name = 'Panel #' .. i
-        }
-        
-        Grid:AddCell(Panel, nil, nil, sortData)
+function PANEL:PerformLayout(width, height)
+    local scrollClass = vgui.GetControlTable('DanLib.UI.Scroll')
+    if (scrollClass and scrollClass.PerformLayout) then
+        scrollClass.PerformLayout(self, width, height)
     end
 
-    -- Add control buttons
-    local ButtonPanel = DCustomUtils(Frame)
-    ButtonPanel:Pin(BOTTOM)
-    ButtonPanel:SetTall(40)
-
-    local SortByIndex = ButtonPanel:Add('DButton')
-    SortByIndex:SetText('Sort by Index')
-    SortByIndex:SetWide(120)
-    SortByIndex:Dock(LEFT)
-    SortByIndex:DockMargin(5, 5, 5, 5)
-    SortByIndex.DoClick = function()
-        Grid:Sort(function(a, b) return a.index < b.index end)
-    end
-
-    local SortByValue = ButtonPanel:Add('DButton')
-    SortByValue:SetText('Sort by Value')
-    SortByValue:SetWide(120)
-    SortByValue:Dock(LEFT)
-    SortByValue:DockMargin(0, 5, 5, 5)
-    SortByValue.DoClick = function()
-        Grid:Sort(function(a, b) return a.value < b.value end)
-    end
-
-    local ReverseSort = ButtonPanel:Add('DButton')
-    ReverseSort:SetText('Reverse')
-    ReverseSort:SetWide(80)
-    ReverseSort:Dock(LEFT)
-    ReverseSort:DockMargin(0, 5, 5, 5)
-    ReverseSort.DoClick = function()
-        Grid:Sort(function(a, b) return a.index > b.index end)
-    end
-
-    local AnimateBtn = ButtonPanel:Add('DButton')
-    AnimateBtn:SetText('Animate')
-    AnimateBtn:SetWide(80)
-    AnimateBtn:Dock(LEFT)
-    AnimateBtn:DockMargin(0, 5, 5, 5)
-    AnimateBtn.DoClick = function()
-        Grid:StartAnimation()
-    end
-
-    Grid:StartAnimation()
+    self:UpdateScrollbarWidth()
 end
 
--- Uncomment to test
--- gridDemo()
+function PANEL:OnRemove()
+    self:Clear()
+end
+
+local function RegisterGridClass()
+    if gridClassRegistered then
+        return true
+    end
+
+    -- cl_dgtid.lua is loaded alphabetically before cl_scrollpanel.lua.
+    -- Register immediately when possible, otherwise on first factory call.
+    if (not vgui.GetControlTable('DanLib.UI.Scroll')) then
+        return false
+    end
+
+    PANEL:SetBase('DanLib.UI.Scroll')
+    PANEL:Register('DanLib.UI.GridPanel')
+    gridClassRegistered = true
+    return true
+end
+
+RegisterGridClass()
+
+--- Creates a scrollable grid panel.
+-- @param parent (Panel|nil): Parent VGUI panel.
+-- @param options (table|nil): Initial columns, margins, height, and animation settings.
+-- @return Panel: DanLib.UI.GridPanel instance.
+function DBase.CreateUIGridPanel(parent, options)
+    parent = _IsValid(parent) and parent or nil
+    if (not RegisterGridClass()) then
+        _ErrorNoHalt('[DanLib.UI.GridPanel] DanLib.UI.Scroll must be loaded before creating a grid.\n')
+        return
+    end
+
+    local grid = DCustomUtils(parent, 'DanLib.UI.GridPanel')
+    if (not _IsValid(grid) or not _istable(options)) then
+        return grid
+    end
+
+    -- Apply initial values as a batch so layout is recalculated just once.
+    grid._gridInitializingOptions = true
+    local layoutChanged = false
+
+    if (_isnumber(options.columns) and options.columns >= 1 and options.columns % 1 == 0) then
+        grid:SetColumns(options.columns)
+        layoutChanged = true
+    end
+
+    if (_isnumber(options.horizontalMargin) and options.horizontalMargin >= 0) then
+        grid:SetHorizontalMargin(options.horizontalMargin)
+        layoutChanged = true
+    end
+
+    if (_isnumber(options.verticalMargin) and options.verticalMargin >= 0) then
+        grid:SetVerticalMargin(options.verticalMargin)
+        layoutChanged = true
+    end
+
+    if (_isnumber(options.maxHeight) and options.maxHeight >= 0) then
+        grid:SetMaxHeight(options.maxHeight)
+    end
+
+    if (_isnumber(options.animationDuration) and options.animationDuration >= 0) then
+        grid:SetAnimationDuration(options.animationDuration)
+    end
+
+    if (_isnumber(options.animationDelay) and options.animationDelay >= 0) then
+        grid:SetAnimationDelay(options.animationDelay)
+    end
+
+    if _isstring(options.animationEasing) then
+        grid:SetAnimationEasing(options.animationEasing)
+    end
+
+    grid._gridInitializingOptions = nil
+    if layoutChanged then
+        grid:RecalculateLayout()
+    end
+
+    return grid
+end
+
+-- Backwards-compatible factory used throughout DanLib 3.5.x.
+function DBase.CreateGridPanel(parent, options)
+    return DBase.CreateUIGridPanel(parent, options)
+end

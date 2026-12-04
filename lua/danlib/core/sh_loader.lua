@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *   
  *   @description   File loader with tree visualization and realm-based filtering.
@@ -33,11 +33,6 @@
  *                  loader:IncludeModule('modules/database')
  *                  loader:EndGroup()
  *                  loader:Register()
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */  
 
 
@@ -61,6 +56,7 @@ local _osDate = os.date
 local _MsgC = MsgC
 local _Color = Color
 local _include = include
+local _IsValid = IsValid
 local _AddCSLuaFile = AddCSLuaFile
 local _tableInsert = table.insert
 local _tableConcat = table.concat
@@ -111,15 +107,13 @@ end
 -- @param fileName (string): The name of the file to check
 -- @return string The realm: 'server', 'client', 'shared', or 'unknown'
 local function GetFileRealm(fileName)
-    if _stringFind(fileName, 'sv_', 1, true) then
-        return 'server'
+    local baseName = _stringMatch(fileName, '([^/]+)$') or fileName
+    local realm = REALM_PREFIXES[_stringSub(baseName, 1, 3)]
+    if (realm) then
+        return realm
     end
 
-    if _stringFind(fileName, 'cl_', 1, true) then
-        return 'client'
-    end
-
-    if _stringFind(fileName, 'sh_', 1, true) or _stringFind(fileName, 'shared.lua', 1, true) then
+    if (_stringFind(baseName, 'shared.lua', 1, true)) then
         return 'shared'
     end
 
@@ -263,15 +257,15 @@ end
 -- @param ignoreFiles (table): Table of filenames to ignore { ['filename.lua'] = true }
 -- @param path (string): The base path for file operations
 -- @return table File counts: {total, shared, server, client}
+local function _ensureSlash(str)
+    return str .. (_stringEndsWith(str, '/') and '' or '/')
+end
+
 local function _loadDirectoryRecursive(self, directory, ignoreFiles, path)
     ignoreFiles = ignoreFiles or { }
-    
-    local function ensureSlash(str)
-        return str .. (_stringEndsWith(str, '/') and '' or '/')
-    end
-    
-    path = ensureSlash(path)
-    directory = ensureSlash(directory)
+
+    path = _ensureSlash(path)
+    directory = _ensureSlash(directory)
     
     if (not _fileIsDir(path .. directory, 'LUA')) then
         return {
@@ -282,6 +276,9 @@ local function _loadDirectoryRecursive(self, directory, ignoreFiles, path)
         }
     end
     
+    -- Keep the wildcard broad so file.Find() still returns subdirectories.
+    -- Filter file extensions below; "*.lua" would also hide folders from the
+    -- second return value and silently stop recursive loading.
     local files, folders = _fileFind(path .. directory .. '*', 'LUA')
     if (not files) then
         return {
@@ -304,10 +301,10 @@ local function _loadDirectoryRecursive(self, directory, ignoreFiles, path)
         local file = files[i]
         
         -- Skipping ignored files
-        if (not ignoreFiles[file]) then
+        if (_stringEndsWith(file, '.lua') and not ignoreFiles[file]) then
             local fileRealm = GetFileRealm(file)
-            -- Skipping the server files on the client
-            if not (CLIENT and fileRealm == 'server') then
+            -- Unknown realms are ignored by Include(), so do not count or queue them.
+            if (fileRealm ~= 'unknown' and not (CLIENT and fileRealm == 'server')) then
                 _tableInsert(filteredFiles, {
                     name = file,
                     realm = fileRealm
@@ -393,7 +390,7 @@ end
 function LOADER:BeginGroup(groupName)
     self.currentGroup = {
         name = groupName,
-        dirs = {}
+        dirs = { }
     }
 end
 
@@ -485,7 +482,7 @@ function LOADER:Register()
     local time = _mathRound(_SysTime() - self.start, 4) .. 's'
     local stats = self.stats
     local versionStr = self.version and (' | v' .. self.version) or ''
-    _MsgC(COLOR_BRACKET, '[', COLOR_WHITE, self:GetName(), COLOR_BRACKET, '] ', COLOR_SUCCESS, 'Successfully loaded ', COLOR_WHITE, _tostring(stats.loaded), ' files ', COLOR_GRAY, 'from ', COLOR_WHITE, _tostring(#self.rootDirs), ' directories ', COLOR_GRAY, 'in ', COLOR_TIME, time, COLOR_VERSION, versionStr, '\n\n')
+    _MsgC(COLOR_BRACKET, '[', COLOR_WHITE, self:GetName(), COLOR_BRACKET, '] ', COLOR_SUCCESS, 'Successfully loaded ', COLOR_WHITE, _tostring(stats.loaded), ' files ', COLOR_GRAY, 'from ', COLOR_WHITE, _tostring(#self.rootDirs), ' directories ', COLOR_GRAY, 'in ', COLOR_TIME, time, COLOR_VERSION, versionStr, '\n')
 
     hook.Run('DanLib.Loader.OnRegister', self)
 end
@@ -537,7 +534,7 @@ function LOADER:IncludeModule(modulePath, customConfig)
     if manifest.shared then
         for i = 1, #manifest.shared do
             local relativePath = moduleBasePath .. 'shared/' .. manifest.shared[i]
-            if SERVER then _AddCSLuaFile(self:GetLoadDirectory() .. '/' .. relativePath) end
+            -- Include() handles AddCSLuaFile on the server for shared files.
             self:Include(relativePath, 'shared')
             fileCount = fileCount + 1
         end
@@ -694,12 +691,18 @@ end
 
 
 concommand.Add('danlib_restart', function(pPlayer)
-    DanLib = DanLib or {}
+    local isPlayer = SERVER and _IsValid(pPlayer) and pPlayer:IsPlayer()
+    if (SERVER and _IsValid(pPlayer) and (not isPlayer or not pPlayer:IsAdmin())) then
+        if isPlayer then
+            pPlayer:ChatPrint('[DanLib] This command is restricted to server admins.')
+        end
+        return
+    end
+
+    DanLib = DanLib or { }
     DanLib.Loading.Start()
 
-    if SERVER then
-        if (IsValid(pPlayer) and pPlayer:IsPlayer()) then
-            DanLib.Func:SendCompleteConfig(pPlayer)
-        end
+    if (SERVER and isPlayer) then
+        DanLib.Func:SendPublicConfig(pPlayer)
     end
 end)

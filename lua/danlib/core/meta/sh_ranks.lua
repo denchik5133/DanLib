@@ -2,19 +2,16 @@
  *   @addon         DanLib
  *   @component     Rank
  *   @license       MIT License
- *   @version       2.4.0
+ *   @version       2.5.0
  *   @release_date  01/12/2024
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Rank management system with caching, permissions, and security
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  */
  
 
@@ -53,7 +50,7 @@ local function GetRankData(rankID, field, default)
         return default
     end
     
-    local ranks = DanLib.ConfigMeta.BASE:GetValue('Ranks') or { }
+    local ranks = DBase:GetRanks()
     local rankData = ranks[rankID]
     
     if (not rankData) then
@@ -67,7 +64,52 @@ local function GetRankData(rankID, field, default)
     return rankData
 end
 
---- Periodic cleaning of outdated cache entries
+--- Returns all registered ranks.
+-- @return table: Registered ranks
+function DBase:GetRanks()
+    return DanLib.ConfigMeta.BASE:GetValue('Ranks') or { }
+end
+
+--- Prints all registered ranks to the console.
+function DBase:PrintRanks()
+    local ranks = self:GetRanks()
+    local rankIDs = { }
+
+    for rankID in _pairs(ranks) do
+        rankIDs[#rankIDs + 1] = rankID
+    end
+
+    DTable:Sort(rankIDs)
+
+    self:Print(' ')
+    self:Print('========== DanLib Registered Ranks ==========')
+    self:Print('Total ranks: ' .. #rankIDs)
+    self:Print(' ')
+
+    for _, rankID in _ipairs(rankIDs) do
+        local rankData = ranks[rankID]
+        local permissions = rankData.Permission or { }
+        local permissionList = { }
+
+        for permission, enabled in _pairs(permissions) do
+            if (enabled == true) then
+                permissionList[#permissionList + 1] = permission
+            end
+        end
+
+        DTable:Sort(permissionList)
+
+        self:Print('Rank ID: ' .. rankID)
+        self:Print('Name: ' .. (rankData.Name or 'Unknown'))
+        self:Print('Permissions: ' .. (#permissionList > 0 and DTable:Concat(permissionList, ', ') or 'None'))
+        self:Print('---------------------------------------------')
+    end
+
+    self:Print('========== End of Registered Ranks ==========')
+    self:Print(' ')
+end
+
+-- Periodic cleaning of outdated cache entries
 local function CleanRankCache()
     local currentTime = _CurTime()
     if (DanLib.NextCacheClean > currentTime) then
@@ -208,7 +250,7 @@ end
 function DBase:GetRankStatistics()
     local rankStats = { }
     local players = _playerGetAll()
-    local ranks = DanLib.ConfigMeta.BASE:GetValue('Ranks') or { }
+    local ranks = self:GetRanks()
     
     for _, ply in _ipairs(players) do
         local rankID = ply:get_danlib_rank_cached()
@@ -230,7 +272,7 @@ function DBase:GetRankStatistics()
 end
 
 if CLIENT then
-    --- The command to set the player's rank
+    -- The command to set the player's rank
     local function setrank(pPlayer, cmd, args, str)
         -- Validation of arguments
         if (#args < 2) then
@@ -253,9 +295,14 @@ if CLIENT then
         end
         
         -- Checking the existence of a rank
-        local ranks = DanLib.ConfigMeta.BASE:GetValue('Ranks') or { }
+        local ranks = DBase:GetRanks()
         if (not ranks[args[2]]) then
             DBase:Print('Error: Rank ID "' .. args[2] .. '" does not exist!')
+            return
+        end
+
+        if (args[2] == OWNER_RANK) then
+            DBase:Print('Error: The owner rank can only be assigned by the server owner system.')
             return
         end
         
@@ -268,7 +315,7 @@ if CLIENT then
         DBase:Print('Rank change request sent for ' .. target:Name())
     end
     
-    --- Auto-completion for the team
+    -- Auto-completion for the team
     local function autocomplete(command, str)
         str = str:sub(2, -1) -- Removing the '/' at the beginning
         local suggestions = { }
@@ -285,10 +332,10 @@ if CLIENT then
         elseif (#args == 2) then
             -- Adding Rank IDs
             local rankInput = _stringLower(args[2])
-            local ranks = DanLib.ConfigMeta.BASE:GetValue('Ranks') or { }
+            local ranks = DBase:GetRanks()
             
             for rankID, rankData in _pairs(ranks) do
-                if _stringFind(_stringLower(rankID), rankInput, 1, true) then
+                if (rankID ~= OWNER_RANK and _stringFind(_stringLower(rankID), rankInput, 1, true)) then
                     DTable:Add(suggestions, 'danlib_setrank ' .. args[1] .. ' ' .. rankID)
                 end
             end

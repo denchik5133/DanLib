@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Utility wrapper for the GMod player.* library. Covers all 12 standard
@@ -28,11 +28,6 @@
  *                  - GetCountConnecting: Return the number of players currently connecting.
  *                  - GetHumans: Return a table of all human (non-bot) players.
  *                  - Iterator: Return a stateless iterator over all connected players.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 

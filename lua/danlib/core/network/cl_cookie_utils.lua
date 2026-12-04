@@ -8,7 +8,7 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *
  *   @description   This file defines the CookieUtils library, a collection of utility functions for managing cookies
@@ -32,11 +32,6 @@
  *                  - To delete a cookie: DanLib.CookieUtils:Delete('username')
  *                  - To clear all cookies: DanLib.CookieUtils:ClearAll()
  *                  - To set a cookie with TTL: DanLib.CookieUtils:SetWithTTL('session', 'abc123', 300)
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 

@@ -2,13 +2,13 @@
  *   @addon         DanLib
  *   @components    UI ScrollBar | Scroll | HorizontalScroll
  *   @license       MIT License
- *   @version       1.6.5
+ *   @version       1.6.6
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Production-ready scroll components for DanLib with smooth animations,
@@ -37,7 +37,12 @@
  *                  
  *                  Scroll:
  *                    :ScrollToChild(panel, duration, callback) - Center child in view
+ *                    :SetVirtualized(true, options) - Enable a data-backed virtual list
+ *                    :SetVirtualItems(items) - Replace virtual-list records
+ *                    :InvalidateVirtualItem(index) - Recalculate data-dependent row heights
+ *                    :ScrollToItem(index, alignment, duration, callback) - Navigate to a virtual item
  *                    :AnimateToTop/Bottom(duration) - Quick navigation
+ *                    :SetOverlayScrollBar(enabled, width) - Draw scrollbar over the content
  *                    :SetShowNavButtons(enabled) - Toggle navigation buttons
  *                    :GetMaxScroll() - Maximum scroll distance
  *                  
@@ -46,9 +51,6 @@
  *                    :AnimateToLeft/Right(duration) - Edge navigation
  *                    :SetBarMargin(pixels) - Configurable spacing
  *                    :IsChildVisible(child) - Visibility check
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
  *
  *   @notes         All components use Think-based animation instead of recursive timers for optimal performance.
  *                  ScrollBar and HorizontalScroll share similar architecture for consistency.
@@ -71,6 +73,10 @@ local math = math
 local _Clamp = math.Clamp
 local _abs = math.abs
 local _max = math.max
+local _min = math.min
+local _floor = math.floor
+local _ceil = math.ceil
+local _pcall = pcall
 local gui = gui
 local _guiMouseX = gui.MouseX
 local _guiMouseY = gui.MouseY
@@ -595,6 +601,135 @@ local NAV_BUTTON_EDGE_THRESHOLD = 100 -- The distance from the edge to show the 
 
 local SCROLL, Constructor = DanLib.UiPanel()
 
+local function ReportVirtualCallbackError(callbackName, err)
+    _ErrorNoHalt('[DanLib.UI.Scroll] ' .. callbackName .. ' failed: ' .. tostring(err) .. '\n')
+end
+
+local function UnbindVirtualRow(self, row)
+    if (not _IsValid(row)) then
+        return
+    end
+
+    local item = row._DanLibVirtualItem
+    local index = row._DanLibVirtualIndex
+    if (item ~= nil) then
+        local callback = self._VirtualUnbindRow
+        if (_type(callback) == 'function') then
+            local ok, err = _pcall(callback, row, item, index, self)
+            if (not ok) then
+                ReportVirtualCallbackError('unbindRow', err)
+            end
+        end
+    end
+
+    row._DanLibVirtualItem = nil
+    row._DanLibVirtualIndex = nil
+    row:SetVisible(false)
+    row:SetMouseInputEnabled(false)
+end
+
+local function UnbindAllVirtualRows(self)
+    for _, row in ipairs(self._VirtualRows or { }) do
+        UnbindVirtualRow(self, row)
+    end
+end
+
+local function GetVirtualItemHeight(self, item, index)
+    local callback = self._VirtualGetRowHeight
+    if (_type(callback) ~= 'function') then
+        return self._VirtualRowHeight
+    end
+
+    local ok, height = _pcall(callback, item, index, self)
+    if (ok and _type(height) == 'number' and height > 0 and height == height and height ~= math.huge) then
+        return height
+    end
+
+    if (not self._VirtualHeightErrorReported) then
+        ReportVirtualCallbackError('getRowHeight', ok and 'callback must return a finite number greater than zero' or height)
+        self._VirtualHeightErrorReported = true
+    end
+    return self._VirtualRowHeight
+end
+
+local function RebuildVirtualGeometry(self)
+    local items = self._VirtualItems or { }
+    local count = #items
+    local getRowHeight = self._VirtualGetRowHeight
+
+    if (_type(getRowHeight) ~= 'function') then
+        self._VirtualRowHeights = nil
+        self._VirtualItemOffsets = nil
+        self._VirtualContentHeight = count * self._VirtualRowHeight
+        return self._VirtualContentHeight
+    end
+
+    local heights = { }
+    local offsets = { [1] = 0 }
+    local totalHeight = 0
+    for index = 1, count do
+        local height = GetVirtualItemHeight(self, items[index], index)
+        heights[index] = height
+        totalHeight = totalHeight + height
+        offsets[index + 1] = totalHeight
+    end
+
+    self._VirtualRowHeights = heights
+    self._VirtualItemOffsets = offsets
+    self._VirtualContentHeight = totalHeight
+    self._VirtualHeightErrorReported = false
+    return totalHeight
+end
+
+local function FindVirtualItemAtOffset(self, offset)
+    local count = #(self._VirtualItems or { })
+    local offsets = self._VirtualItemOffsets
+    if (not offsets) then
+        return _min(count, _floor(_max(0, offset) / self._VirtualRowHeight) + 1)
+    end
+
+    local low, high = 1, count
+    while (low <= high) do
+        local middle = _floor((low + high) * 0.5)
+        if (offsets[middle + 1] <= offset) then
+            low = middle + 1
+        else
+            high = middle - 1
+        end
+    end
+
+    return _min(low, count)
+end
+
+local function GetVirtualVisibleRange(self, scrollY)
+    local count = #(self._VirtualItems or { })
+    local viewportHeight = _max(0, self:GetTall())
+
+    if (count == 0 or viewportHeight <= 0) then
+        return 1, 0
+    end
+
+    local top = _max(0, scrollY or 0)
+    local bottom = top + viewportHeight
+    local firstVisible, lastVisible
+    if self._VirtualItemOffsets then
+        firstVisible = FindVirtualItemAtOffset(self, top)
+        lastVisible = FindVirtualItemAtOffset(self, _max(0, bottom - 0.001))
+    else
+        local rowHeight = self._VirtualRowHeight or 0
+        if (rowHeight <= 0) then
+            return 1, 0
+        end
+        firstVisible = _floor(top / rowHeight) + 1
+        lastVisible = _ceil(bottom / rowHeight)
+    end
+    local overscan = self._VirtualOverscan or 0
+
+    local firstItem = _max(1, firstVisible - overscan)
+    local lastItem = _min(count, lastVisible + overscan)
+    return _min(count + 1, firstItem), lastItem
+end
+
 -- Accessors with default values
 SCROLL:Accessor('Padding', nil, { default = 0 })
 SCROLL:Accessor('Canvas', nil, { default = nil })
@@ -610,6 +745,8 @@ SCROLL:Accessor('NavButtonsMargin', Constructor.Number, { default = 4 })
 --- Initializes the scroll panel component
 -- Sets up canvas and scrollbar with optimal defaults
 function SCROLL:Init()
+    self.OverlayScrollBarEnabled = false
+
     -- Create canvas panel
     self.pnlCanvas = DCustomUtils(self)
     -- Forward mouse events to parent
@@ -865,14 +1002,356 @@ function SCROLL:ShowScrollBar(width)
     self:InvalidateLayout()
 end
 
+--- Enables or disables an overlay scrollbar for this scroll-panel instance.
+-- When enabled, the canvas keeps its full width and the scrollbar is drawn over it.
+-- @param enabled (boolean): Whether the scrollbar should overlay the canvas
+-- @param width (number|nil): Optional scrollbar hit-area width in pixels
+-- @return (Panel): Self for method chaining
+function SCROLL:SetOverlayScrollBar(enabled, width)
+    self.OverlayScrollBarEnabled = (enabled == true)
+
+    if (not _IsValid(self.VBar)) then
+        return self
+    end
+
+    if (_type(width) == 'number' and width > 0) then
+        self.VBar:SetWide(width)
+    elseif (self.OverlayScrollBarEnabled and self.VBar:GetWide() <= 0) then
+        self.VBar:SetWide(DEFAULT_SCROLLBAR_WIDTH * SCROLLBAR_WIDTH_SCALE)
+    end
+
+    if (self.OverlayScrollBarEnabled and not self._OverlayOriginalPerformLayout) then
+        local originalPerformLayout = self.PerformLayout
+        self._OverlayOriginalPerformLayout = originalPerformLayout
+        self.PerformLayout = function(panel, ...)
+            originalPerformLayout(panel, ...)
+
+            if (not _IsValid(panel.pnlCanvas) or not _IsValid(panel.VBar)) then
+                return
+            end
+
+            local _, canvasY = panel.pnlCanvas:GetPos()
+            if (panel:GetScrollBarLeft()) then
+                panel.pnlCanvas:SetPos(0, canvasY)
+            end
+            panel.pnlCanvas:SetWide(panel:GetWide())
+        end
+    elseif (not self.OverlayScrollBarEnabled and self._OverlayOriginalPerformLayout) then
+        self.PerformLayout = self._OverlayOriginalPerformLayout
+        self._OverlayOriginalPerformLayout = nil
+    end
+
+    self:InvalidateLayout()
+    return self
+end
+
 --- Adds a panel to the scroll canvas
 -- @param pnl (Panel): Panel to add to canvas
 function SCROLL:AddItem(pnl)
     if (not _IsValid(self.pnlCanvas) or not _IsValid(pnl)) then
         return
     end
+
+    if self._Virtualized then
+        _ErrorNoHalt('[DanLib.UI.Scroll] AddItem cannot be mixed with virtual items; use SetVirtualItems instead.\n')
+        return
+    end
     
     pnl:SetParent(self.pnlCanvas)
+end
+
+--- Enables or disables the data-backed virtual list mode.
+-- Configure this before adding any legacy panels with AddItem.
+-- @param enabled (boolean): Whether virtual mode should be enabled
+-- @param options (table): items, rowHeight or getRowHeight, overscan, createRow, bindRow, and unbindRow
+-- @return (boolean): Whether the mode change succeeded
+function SCROLL:SetVirtualized(enabled, options)
+    if (_type(enabled) ~= 'boolean') then
+        _ErrorNoHalt('[DanLib.UI.Scroll] SetVirtualized expects a boolean.\n')
+        return false
+    end
+
+    if (not enabled) then
+        if (not self._Virtualized) then
+            return true
+        end
+
+        self:Clear()
+        for _, row in ipairs(self._VirtualRows or { }) do
+            if _IsValid(row) then
+                row:Remove()
+            end
+        end
+
+        self._VirtualRows = nil
+        self._VirtualItems = nil
+        self._VirtualRowHeight = nil
+        self._VirtualRowHeights = nil
+        self._VirtualItemOffsets = nil
+        self._VirtualContentHeight = nil
+        self._VirtualGetRowHeight = nil
+        self._VirtualOverscan = nil
+        self._VirtualCreateRow = nil
+        self._VirtualBindRow = nil
+        self._VirtualUnbindRow = nil
+        self._Virtualized = false
+
+        if _IsValid(self.pnlCanvas) then
+            self.pnlCanvas:SetTall(0)
+        end
+        if _IsValid(self.VBar) then
+            self.VBar:SetScroll(0)
+        end
+        self:InvalidateLayout(true)
+        return true
+    end
+
+    if self._Virtualized then
+        _ErrorNoHalt('[DanLib.UI.Scroll] Virtual mode is already enabled; update its records with SetVirtualItems.\n')
+        return false
+    end
+
+    if (options == nil) then
+        options = { }
+    end
+    if (_type(options) ~= 'table') then
+        _ErrorNoHalt('[DanLib.UI.Scroll] SetVirtualized expects an options table.\n')
+        return false
+    end
+
+    local items = options.items
+    if (items == nil) then
+        items = { }
+    end
+    local rowHeight = options.rowHeight
+    local getRowHeight = options.getRowHeight
+    if (rowHeight == nil and _type(getRowHeight) == 'function') then
+        rowHeight = 1
+    end
+    local overscan = options.overscan
+    if (overscan == nil) then
+        overscan = 3
+    end
+
+    if (_type(items) ~= 'table') then
+        _ErrorNoHalt('[DanLib.UI.Scroll] Virtual items must be a table.\n')
+        return false
+    end
+
+    if (_type(rowHeight) ~= 'number' or rowHeight <= 0 or rowHeight ~= rowHeight or rowHeight == math.huge) then
+        _ErrorNoHalt('[DanLib.UI.Scroll] rowHeight or getRowHeight is required; rowHeight must be finite and greater than zero.\n')
+        return false
+    end
+
+    if (getRowHeight ~= nil and _type(getRowHeight) ~= 'function') then
+        _ErrorNoHalt('[DanLib.UI.Scroll] getRowHeight must be a function when provided.\n')
+        return false
+    end
+
+    if (_type(overscan) ~= 'number' or overscan < 0 or overscan ~= overscan or overscan ~= _floor(overscan) or overscan == math.huge) then
+        _ErrorNoHalt('[DanLib.UI.Scroll] overscan must be a non-negative integer.\n')
+        return false
+    end
+
+    if (_type(options.createRow) ~= 'function' or _type(options.bindRow) ~= 'function' or _type(options.unbindRow) ~= 'function') then
+        _ErrorNoHalt('[DanLib.UI.Scroll] Virtual mode requires createRow, bindRow, and unbindRow callbacks.\n')
+        return false
+    end
+
+    if (not _IsValid(self.pnlCanvas) or #self.pnlCanvas:GetChildren() > 0) then
+        _ErrorNoHalt('[DanLib.UI.Scroll] Enable virtual mode before adding panels to the canvas.\n')
+        return false
+    end
+
+    self._Virtualized = true
+    self._VirtualRows = { }
+    self._VirtualItems = { }
+    self._VirtualRowHeight = rowHeight
+    self._VirtualGetRowHeight = getRowHeight
+    self._VirtualOverscan = overscan
+    self._VirtualCreateRow = options.createRow
+    self._VirtualBindRow = options.bindRow
+    self._VirtualUnbindRow = options.unbindRow
+
+    self:SetVirtualItems(items)
+    return true
+end
+
+--- Replaces the data shown by a virtual list while preserving and clamping scroll position.
+-- @param items (table): Dense, one-based array of records
+-- @return (boolean): Whether the new item array was accepted
+function SCROLL:SetVirtualItems(items)
+    if (not self._Virtualized) then
+        _ErrorNoHalt('[DanLib.UI.Scroll] Call SetVirtualized(true, options) before SetVirtualItems.\n')
+        return false
+    end
+
+    if (_type(items) ~= 'table') then
+        _ErrorNoHalt('[DanLib.UI.Scroll] Virtual items must be a table.\n')
+        return false
+    end
+
+    local scrollPosition = _IsValid(self.VBar) and self.VBar:GetScroll() or 0
+    UnbindAllVirtualRows(self)
+    self._VirtualItems = items
+    RebuildVirtualGeometry(self)
+
+    if _IsValid(self.pnlCanvas) then
+        self.pnlCanvas:SetTall(self._VirtualContentHeight)
+    end
+
+    if _IsValid(self.VBar) then
+        self.VBar:SetUp(self:GetTall(), self._VirtualContentHeight)
+        self.VBar:SetScroll(scrollPosition)
+    end
+
+    self:PerformLayout()
+    self:RefreshVirtualRows(_IsValid(self.VBar) and self.VBar:GetScroll() or 0)
+    return true
+end
+
+--- Recalculates item offsets after data-dependent row heights change.
+-- @param index (number): One-based item whose height may have changed
+-- @return (boolean): Whether the item index was accepted
+function SCROLL:InvalidateVirtualItem(index)
+    local itemCount = #(self._VirtualItems or { })
+    if (not self._Virtualized or not self._VirtualGetRowHeight or _type(index) ~= 'number' or index ~= index or index == math.huge or index == -math.huge or index ~= _floor(index) or index < 1 or index > itemCount) then
+        return false
+    end
+
+    local scrollPosition = _IsValid(self.VBar) and self.VBar:GetScroll() or 0
+    local anchorIndex = itemCount > 0 and FindVirtualItemAtOffset(self, scrollPosition) or nil
+    local anchorTop = anchorIndex and (self._VirtualItemOffsets[anchorIndex] or ((anchorIndex - 1) * self._VirtualRowHeight)) or 0
+    local anchorInset = anchorIndex and (scrollPosition - anchorTop) or 0
+
+    RebuildVirtualGeometry(self)
+
+    if anchorIndex then
+        local updatedAnchorTop = self._VirtualItemOffsets[anchorIndex] or ((anchorIndex - 1) * self._VirtualRowHeight)
+        scrollPosition = updatedAnchorTop + anchorInset
+    end
+
+    if _IsValid(self.pnlCanvas) then
+        self.pnlCanvas:SetTall(self._VirtualContentHeight)
+    end
+
+    if _IsValid(self.VBar) then
+        self.VBar:SetUp(self:GetTall(), self._VirtualContentHeight)
+        self.VBar:SetScroll(scrollPosition)
+    end
+
+    self:PerformLayout()
+    self:RefreshVirtualRows(_IsValid(self.VBar) and self.VBar:GetScroll() or 0)
+    return true
+end
+
+--- Creates or reuses only the row panels needed for the current viewport.
+-- @param scrollY (number|nil): Current scroll distance from the top
+function SCROLL:RefreshVirtualRows(scrollY)
+    if (not self._Virtualized or not _IsValid(self.pnlCanvas)) then
+        return
+    end
+
+    if (scrollY == nil) then
+        scrollY = _IsValid(self.VBar) and self.VBar:GetScroll() or 0
+    end
+
+    local firstItem, lastItem = GetVirtualVisibleRange(self, scrollY)
+    local desiredCount = _max(0, lastItem - firstItem + 1)
+    local rows = { }
+    for _, row in ipairs(self._VirtualRows or { }) do
+        if _IsValid(row) then
+            rows[#rows + 1] = row
+        end
+    end
+    self._VirtualRows = rows
+
+    local function createRow()
+        local ok, row = _pcall(self._VirtualCreateRow, self.pnlCanvas, self)
+        if (not ok) then
+            ReportVirtualCallbackError('createRow', row)
+            return nil
+        end
+
+        if (not _IsValid(row)) then
+            ReportVirtualCallbackError('createRow', 'callback did not return a valid panel')
+            return nil
+        end
+
+        if (row:GetParent() ~= self.pnlCanvas) then
+            row:SetParent(self.pnlCanvas)
+        end
+        row:SetVisible(false)
+        row:SetMouseInputEnabled(false)
+        return row
+    end
+
+    while (#rows < desiredCount) do
+        local row = createRow()
+        if (not row) then
+            break
+        end
+        rows[#rows + 1] = row
+    end
+
+    -- Keep rows bound to records that remain visible. Rebinding every row when
+    -- firstItem changes destroys and recreates all child controls on each wheel
+    -- step, including controls under the cursor. Recycle only rows whose record
+    -- actually left the visible range.
+    local rowsByItem = { }
+    local availableRows = { }
+    for _, row in ipairs(rows) do
+        local itemIndex = row._DanLibVirtualIndex
+        local item = itemIndex and self._VirtualItems[itemIndex] or nil
+        if (itemIndex and itemIndex >= firstItem and itemIndex <= lastItem and item == row._DanLibVirtualItem and not rowsByItem[itemIndex]) then
+            rowsByItem[itemIndex] = row
+        else
+            availableRows[#availableRows + 1] = row
+        end
+    end
+
+    for itemIndex = firstItem, lastItem do
+        local row = rowsByItem[itemIndex]
+        if (not row) then
+            row = table.remove(availableRows)
+            if (not row) then
+                break
+            end
+
+            UnbindVirtualRow(self, row)
+            local item = self._VirtualItems[itemIndex]
+            row._DanLibVirtualItem = item
+            row._DanLibVirtualIndex = itemIndex
+            row:SetVisible(true)
+            row:SetMouseInputEnabled(true)
+
+            local ok, err = _pcall(self._VirtualBindRow, row, item, itemIndex, self)
+            if (not ok) then
+                ReportVirtualCallbackError('bindRow', err)
+                UnbindVirtualRow(self, row)
+            end
+        end
+
+        if _IsValid(row) then
+            local rowHeight = self._VirtualRowHeights and self._VirtualRowHeights[itemIndex] or self._VirtualRowHeight
+            local rowTop = self._VirtualItemOffsets and self._VirtualItemOffsets[itemIndex] or (itemIndex - 1) * self._VirtualRowHeight
+            local rowX, rowY = row:GetPos()
+            if (rowX ~= 0 or rowY ~= rowTop) then
+                row:SetPos(0, rowTop)
+            end
+
+            local rowWide, rowTall = row:GetSize()
+            local canvasWide = self.pnlCanvas:GetWide()
+            if (rowWide ~= canvasWide or rowTall ~= rowHeight) then
+                row:SetSize(canvasWide, rowHeight)
+            end
+            row:SetVisible(true)
+        end
+    end
+
+    for _, row in ipairs(availableRows) do
+        UnbindVirtualRow(self, row)
+    end
 end
 
 --- Callback when child is added
@@ -918,6 +1397,11 @@ function SCROLL:Rebuild()
     if (not _IsValid(self.pnlCanvas)) then
         return
     end
+
+    if self._Virtualized then
+        self.pnlCanvas:SetTall(#(self._VirtualItems or { }) * self._VirtualRowHeight)
+        return
+    end
     
     self.pnlCanvas:SizeToChildren(false, true)
     
@@ -946,7 +1430,70 @@ function SCROLL:OnVScroll(iOffset)
     end
     
     local xPos = (self:GetScrollBarLeft() or false) and self.VBar:GetWide() or 0
+    if (self._Virtualized and self.OverlayScrollBarEnabled) then
+        xPos = 0
+    end
     self.pnlCanvas:SetPos(xPos, iOffset)
+
+    if self._Virtualized then
+        self:RefreshVirtualRows(_max(0, -(iOffset or 0)))
+    end
+end
+
+--- Scrolls to a model item without creating a panel for every record.
+-- @param index (number): One-based item index
+-- @param alignment (string): 'top', 'center', or 'bottom' (default: 'center')
+-- @param duration (number): Animation duration in seconds (default: SCROLL_ANIMATION_DURATION; 0 is immediate)
+-- @param callback (function): Optional callback after scrolling completes
+function SCROLL:ScrollToItem(index, alignment, duration, callback)
+    if (not self._Virtualized or not _IsValid(self.VBar) or _type(index) ~= 'number') then
+        return false
+    end
+
+    if (duration ~= nil and (_type(duration) ~= 'number' or duration ~= duration or duration < 0 or duration == math.huge)) then
+        return false
+    end
+
+    if (callback ~= nil and _type(callback) ~= 'function') then
+        return false
+    end
+
+    local itemCount = #(self._VirtualItems or { })
+    if (index ~= index or index == math.huge or index == -math.huge or index ~= _floor(index) or index < 1 or index > itemCount) then
+        return false
+    end
+
+    local rowHeight = self._VirtualRowHeights and self._VirtualRowHeights[index] or self._VirtualRowHeight
+    local itemTop = self._VirtualItemOffsets and self._VirtualItemOffsets[index] or (index - 1) * self._VirtualRowHeight
+    local itemBottom = itemTop + rowHeight
+    local targetY
+
+    if (alignment == nil or alignment == 'center') then
+        targetY = itemTop + rowHeight * 0.5 - self:GetTall() * 0.5
+    elseif (alignment == 'top') then
+        targetY = itemTop
+    elseif (alignment == 'bottom') then
+        targetY = itemBottom - self:GetTall()
+    else
+        _ErrorNoHalt('[DanLib.UI.Scroll] ScrollToItem alignment must be top, center, or bottom.\n')
+        return false
+    end
+
+    targetY = _Clamp(targetY, 0, self:GetMaxScroll())
+    if (duration == 0) then
+        self.VBar:SetScroll(targetY)
+        if callback then
+            callback(self)
+        end
+    else
+        self.VBar:AnimateTo(targetY, duration or SCROLL_ANIMATION_DURATION, 0, function()
+            if callback then
+                callback(self)
+            end
+        end)
+    end
+
+    return true
 end
 
 --- Scrolls to make a specific child panel visible with smooth animation
@@ -999,6 +1546,24 @@ function SCROLL:PerformLayout()
     if (not _IsValid(self.pnlCanvas) or not _IsValid(self.VBar)) then
         return
     end
+
+    if self._Virtualized then
+        local contentHeight = self._VirtualContentHeight or 0
+        self.pnlCanvas:SetTall(contentHeight)
+        self.VBar:SetUp(self:GetTall(), contentHeight)
+
+        local canvasWide = self:GetWide()
+        if (self.VBar.Enabled and not self.OverlayScrollBarEnabled) then
+            canvasWide = canvasWide - self.VBar:GetWide()
+        end
+
+        local xPos = (self.OverlayScrollBarEnabled and 0) or ((self:GetScrollBarLeft() or false) and self.VBar:GetWide() or 0)
+        self.pnlCanvas:SetPos(xPos, self.VBar:GetOffset())
+        self.pnlCanvas:SetWide(canvasWide)
+        self.VBar:SetScroll(self.VBar:GetScroll())
+        self:RefreshVirtualRows(self.VBar:GetScroll())
+        return
+    end
     
     local previousTall = self.pnlCanvas:GetTall()
     local canvasWide = self:GetWide()
@@ -1032,6 +1597,23 @@ end
 --- Clears all children from the canvas
 function SCROLL:Clear()
     if (not _IsValid(self.pnlCanvas)) then
+        return
+    end
+
+    if self._Virtualized then
+        UnbindAllVirtualRows(self)
+        self._VirtualItems = { }
+        self._VirtualRowHeights = nil
+        self._VirtualItemOffsets = nil
+        self._VirtualContentHeight = 0
+        self.pnlCanvas:SetTall(0)
+
+        if _IsValid(self.VBar) then
+            self.VBar:SetScroll(0)
+        end
+
+        self:InvalidateLayout(true)
+        self:PerformLayout()
         return
     end
     
@@ -1129,6 +1711,15 @@ end
 
 SCROLL:SetBase('DPanel')
 SCROLL:Register('DanLib.UI.Scroll')
+
+--- Creates a DanLib scroll panel.
+-- @param parent (Panel|nil): Parent panel.
+-- @return (Panel): The created scroll panel.
+function DBase.CreateUIScroll(parent)
+    parent = _IsValid(parent) and parent or nil
+    local scroll = DCustomUtils(parent, 'DanLib.UI.Scroll')
+    return scroll
+end
 
 
 
@@ -1713,3 +2304,11 @@ end
 
 -- Register the HorizontalScroll component
 HORIZONTALSCROLL:Register('DanLib.UI.HorizontalScroll')
+
+--- Creates a DanLib horizontal scroll panel.
+-- @param parent (Panel|nil): Parent panel.
+-- @return (Panel): The created horizontal scroll panel.
+function DBase.CreateUIHScroll(parent)
+    local scroll = DCustomUtils(parent, 'DanLib.UI.HorizontalScroll')
+    return scroll
+end

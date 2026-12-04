@@ -8,23 +8,18 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
 
 local BASE = DanLib.Func.CreateModule('BASE')
 BASE:SetTitle(DanLib.AddonsName)
-BASE:SetIcon('HuFRarz')
+BASE:SetIcon('5DdEMRb')
 BASE:SetAuthor(DanLib.Author)
 BASE:SetVersion(DanLib.Version)
 BASE:SetDescription('The main library is designed for the use of add-ons based on this base.')
@@ -40,7 +35,17 @@ BASE:AddOption('Gamemode', 'Gamemode', 'Select the appropriate gamemode.', DanLi
 end)
 
 BASE:AddOption('Tag', 'Tag', 'What should our chat tag be? There is no need to put </, !, [ ]>', DanLib.Type.String, 'DanLib')
-BASE:AddOption('ChatCommand', 'Chat Command', 'What should our chat command be?. There is no need to put signs </, !>', DanLib.Type.String, 'danlibmenu')
+    :SetValidation(function(value)
+        if (type(value) ~= 'string' or not utf8.len(value)) then
+            return false, 'The tag must be valid UTF-8 text.'
+        end
+
+        if (value:find('[<>/!%[%].]') or value:find('%c')) then
+            return false, 'Do not include /, !, [, ], <, > or control characters.'
+        end
+
+        return true
+    end)
 BASE:AddOption('CurrencySymbol', 'Currency symbol', 'Put the currency symbol you would like to see on the server.', DanLib.Type.String, '$')
 BASE:AddOption('WebsiteLink', 'Website link', 'The URL to go to when the Site button is clicked.', DanLib.Type.String, 'https://ddi-docs.site/')
 BASE:AddOption('DiscordLink', 'Discord link', 'The URL to navigate to when the community button is clicked.', DanLib.Type.String, 'https://discord.gg/CND6B5sH3j')
@@ -75,16 +80,6 @@ BASE:AddOption('Themes', 'Themes', 'The colours used for various UI elements.', 
     end
     return themes
 end)
-
-BASE:AddOption('OpenMenu', 'Open menu', 'Which key should open the menu.', DanLib.Type.String, 'OFF', false, function()
-    local _KEY = { }
-    for key in pairs(DanLib.KEY_BIND_MENU) do
-        _KEY[key] = key
-    end
-    return _KEY
-end)
-
-BASE:AddOption('NPCs', 'NPC', 'Tools for creating NPCs, allowing you to customise their behaviour and interaction with players.', DanLib.Type.Table, { }, nil)
 
 BASE:AddOption('Ranks', 'Ranks', 'Defining and setting up player roles to create a safe and organised play environment.', DanLib.Type.Table, {
     ['rank_owner'] = {

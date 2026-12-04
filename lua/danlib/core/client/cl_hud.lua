@@ -8,25 +8,22 @@
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
 
+local DUI = DanLib.UI
 local DHook = DanLib.Hook
 
 local _pairs = pairs
 local _ipairs = ipairs
 local _IsValid = IsValid
+local _tostring = tostring
 
 --- DanLib HUD class for creating, managing, and accessing HUD elements
 local hudElement, hudBuilder = DanLib.UiClass.Create()
@@ -65,20 +62,19 @@ function DanLib.Func.CreateHUD(name)
 end
 
 
-local ui = DanLib.UI
-if ui:valid(DANLIB_MAINHUD) then
+if DUI:Valid(DANLIB_MAINHUD) then
     DANLIB_MAINHUD:Remove()
 end
 
 local function create_derma_hud(pPlayer)
-	if ui:valid(DANLIB_MAINHUD) then
+	if DUI:Valid(DANLIB_MAINHUD) then
         DANLIB_MAINHUD:Remove()
     end
 
 	local container = DanLib.CustomUtils.Create()
 	DANLIB_MAINHUD = container
     -- container:ParentToHUD()
-    container:SetSize(ui:ScrW(), ui:ScrH())
+    container:SetSize(DUI:ScrW(), DUI:ScrH())
     -- container:ApplyBackground(Color(20, 20, 20, 100))
 
     container:ApplyEvent('Think', function(sl, w, h)
@@ -111,15 +107,15 @@ local function create_derma_hud(pPlayer)
     container:Refresh()
 
     -- Register the configuration update hook inside create_derma_hud
-    DHook:Add('DanLib:HooksConfigUpdated', 'HooksConfigUpdated_' .. tostring(container), function()
-        -- if ui:valid(DANLIB_MAINHUD) then DANLIB_MAINHUD:Remove() end
+    DHook:Add('DanLib:HooksConfigUpdated', 'HooksConfigUpdated_' .. _tostring(container), function()
+        -- if DUI:Valid(DANLIB_MAINHUD) then DANLIB_MAINHUD:Remove() end
         DANLIB_MAINHUD:Refresh()
     end)
 end
 
 DHook:Add('HUDPaint', 'DanLib.MainHUD', function()
     local pPlayer = LocalPlayer()
-    if (not ui:valid(DANLIB_MAINHUD)) then
+    if (not DUI:Valid(DANLIB_MAINHUD)) then
         create_derma_hud(pPlayer)
     end
 end)

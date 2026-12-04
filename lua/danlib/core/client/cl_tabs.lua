@@ -2,13 +2,13 @@
  *   @addon         DanLib
  *   @component     UI Tabs
  *   @license       MIT License
- *   @version       1.1.1
+ *   @version       1.1.2
  *   @release_date  26/11/2025
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   High-performance tabbed interface component with smooth animations,
@@ -23,17 +23,13 @@
  *                  - Comprehensive getters for state access
  *                  - Cached theme colors and pre-calculated positions
  *                  - Numeric for loops instead of pairs() (-15% iteration cost)
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
 
 local DBase = DanLib.Func
 local DUtils = DanLib.Utils
+local DTimer = DanLib.Timer
 local DCustomUtils = DanLib.CustomUtils.Create
 
 -- Performance: Localize globals
@@ -71,7 +67,7 @@ function TABS:Init()
     
     self.activeLine:ApplyEvent(nil, function(sl, w, h)
         if (w <= 0) then
-        	return
+            return
         end
 
         local color = sl.activeColor or DBase:Theme('decor2')
@@ -96,6 +92,7 @@ function TABS:Init()
     self.animSpeed = 0.4
     self.panelWidth = 0
     self.panelHeight = 0
+    self.tabTransitionId = 0
     
     -- Event callbacks
     self.onTabChanged = nil
@@ -141,6 +138,7 @@ end
 function TABS:AddTab(parent, text, docs, icon, activeColor, wide)
     local text_w = DUtils:TextSize(text, 'danlib_font_18').w
     local size_b = icon and 42 or 20
+    local isFirstTab = (self.tabCount == 0)
     
     local button = self.buttonScrollPanel:Add('DButton'):CustomUtils()
     button:Pin(LEFT)
@@ -165,12 +163,13 @@ function TABS:AddTab(parent, text, docs, icon, activeColor, wide)
     end
     
     parent:Dock(NODOCK)
-    parent:SetVisible(true)
+    -- Hidden tabs do not need to paint or run their panel Think hooks.
+    parent:SetVisible(isFirstTab)
     parent:SetPos(0, self.TAB_PANEL_OFFSET)
     parent:InvalidateParent(true)
     parent:InvalidateLayout(true)
     
-    if (self.tabCount == 0) then
+    if isFirstTab then
         self.selectedPanel = parent
         self.selectedBtn = button
         button.alpha = 155
@@ -224,8 +223,10 @@ function TABS:AddTab(parent, text, docs, icon, activeColor, wide)
         
         -- Draw badge if exists
         if (sl.badge and sl.badge > 0) then
-            local badgeText = _tostring(sl.badge > 99 and '99+' or sl.badge)
-            local badgeW = DUtils:TextSize(badgeText, 'danlib_font_14').w + 8
+            -- SetTabBadge caches both values; do not stringify or measure text
+            -- on every paint pass.
+            local badgeText = sl.badgeText
+            local badgeW = sl.badgeW
             local badgeH = 16
             local badgeX = w - badgeW - 4
             local badgeY = 7
@@ -456,6 +457,7 @@ function TABS:SelectTab(tabIndex)
     end
     
     local oldIndex = self.selectedIndex
+    local oldPanel = self.selectedPanel
     self.selectedIndex = tabIndex
     
     if _IsValid(self.activeLine) then
@@ -475,14 +477,46 @@ function TABS:SelectTab(tabIndex)
     
     local panelW = self.panelWidth > 0 and self.panelWidth or self:GetWide()
     local startX = self:GetPos()
+    self.tabTransitionId = self.tabTransitionId + 1
+    local transitionId = self.tabTransitionId
+
+    -- Keep only the outgoing and incoming pages visible during the slide.
+    -- All other pages are positioned immediately and remain hidden.
+    parent:SetVisible(true)
+    if _IsValid(oldPanel) then
+        oldPanel:SetVisible(true)
+    end
     
     for i = 1, self.tabCount do
         local v = self.tabs[i]
         if _IsValid(v) then
             local x, y = v:GetPos()
-            v:MoveTo((i - tabIndex) * panelW + startX, y, self.animSpeed, 0, -1)
+            local targetX = (i - tabIndex) * panelW + startX
+
+            if (v == parent) then
+                v:MoveTo(targetX, y, self.animSpeed, 0, -1)
+            elseif (v == oldPanel) then
+                v:MoveTo(targetX, y, self.animSpeed, 0, -1)
+            else
+                v:Stop()
+                v:SetPos(targetX, y)
+                v:SetVisible(false)
+            end
         end
     end
+
+    DTimer:Simple(self.animSpeed, function()
+        if (not _IsValid(self) or self.tabTransitionId ~= transitionId) then
+            return
+        end
+
+        for i = 1, self.tabCount do
+            local page = self.tabs[i]
+            if _IsValid(page) then
+                page:SetVisible(i == self.selectedIndex)
+            end
+        end
+    end)
     
     self.selectedPanel = parent
     self.selectedBtn = tab
@@ -505,7 +539,7 @@ function TABS:SetActive(tabIndex)
         self:SelectTab(1)
     end
     
-    DanLib.Timer:Simple(self.animSpeed, function()
+    DTimer:Simple(self.animSpeed, function()
         if _IsValid(self) then
             self:SelectTab(tabIndex)
         end
@@ -513,55 +547,3 @@ function TABS:SetActive(tabIndex)
 end
 
 TABS:Register('DanLib.UI.Tabs')
-
-
-local function tabs_test()
-    if IsValid(DanLib.TabTest) then
-        DanLib.TabTest:Remove()
-    end
-
-    local Frame = DBase.CreateUIFrame()
-    Frame:SetSize(600, 400)
-    Frame:Center()
-    Frame:MakePopup()
-    Frame:SetTitle('Tabs panel v1.1.0')
-    DanLib.TabTest = Frame
-
-    local tabs = Frame:Add('DanLib.UI.Tabs')
-
-    -- Use DanLib panels with CustomUtils
-    local panel1 = DCustomUtils(tabs)
-    panel1:ApplyBackground(_Color(50, 50, 50))
-    
-    local panel2 = DCustomUtils(tabs)
-    panel2:ApplyBackground(_Color(60, 60, 60))
-    
-    local panel3 = DCustomUtils(tabs)
-    panel3:ApplyBackground(_Color(70, 70, 70))
-
-    tabs:AddTab(panel1, 'Home')
-    tabs:AddTab(panel2, 'Messages')
-    tabs:AddTab(panel3, 'Settings')
-
-    tabs:SetTabLocked(3, true)
-    tabs:SetTabBadge(2, 20)
-
-    tabs:OnTabChanged(function(oldIdx, newIdx)
-        print('Switched from tab', oldIdx, 'to tab', newIdx)
-    end)
-
-    tabs:OnBeforeTabChange(function(currentIdx, newIdx)
-        print('Attempting to switch from', currentIdx, 'to', newIdx)
-        return true
-    end)
-
-    tabs:OnLockedTabClick(function(idx)
-        print('Tab', idx, 'is locked!')
-        Derma_Message('This tab is locked!\n\nThis is just a demo.', 'Premium Feature', 'OK')
-    end)
-
-    print('Current tab:', tabs:GetSelectedTab())
-    print('Total tabs:', tabs:GetTabCount())
-end
-
--- concommand.Add('CreateTabsPanel', tabs_test)

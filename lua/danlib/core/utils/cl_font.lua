@@ -2,22 +2,17 @@
  *   @addon         DanLib
  *   @component     Font
  *   @license       MIT License
- *   @version       2.0.0
+ *   @version       2.1.0
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
  *   @contact       
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *                
  *   @description   Universal library for GMod Lua, combining all the necessary features to simplify script development. 
  *                  Avoid code duplication and speed up the creation process with this powerful and convenient library.
- *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
  */
 
 
@@ -25,20 +20,26 @@
 local DBase = DanLib.Func
 local DHook = DanLib.Hook
 local DTable = DanLib.Table
-local DUtils = DanLib.Utils
 
 local _ScrW = ScrW
 local _ScrH = ScrH
 local _type = type
+local _tonumber = tonumber
+local _tostring = tostring
 local _IsValid = IsValid
 local _pairs = pairs
 local _ipairs = ipairs
 local _min = math.min
+local _max = math.max
 local _abs = math.abs
 local _len = string.len
+local _byte = string.byte
 local _floor = math.floor
-local _gmatch = string.gmatch
+local _sub = string.sub
 local _Explode = string.Explode
+local _surfaceCreateFont = surface.CreateFont
+local _surfaceSetFont = surface.SetFont
+local _surfaceGetTextSize = surface.GetTextSize
 
 local SH = _ScrH() / 1080
 local SW = _ScrW() / 1920
@@ -47,6 +48,86 @@ local Ratio = _min(SH, SW)
 -- Font information storage
 local fontCache = { }
 local adaptiveFonts = { }
+local adaptiveTestFontIDs = { }
+local adaptiveTestFonts = { }
+local adaptiveTextMeasurements = { }
+local adaptiveTextMeasurementCount = 0
+local nextAdaptiveTestFontID = 0
+local MAX_ADAPTIVE_TEXT_MEASUREMENTS = 512
+
+local function clearTextMeasurementCache(fontName)
+    if (fontName) then
+        adaptiveTextMeasurements[fontName] = nil
+        return
+    end
+
+    adaptiveTextMeasurements = { }
+    adaptiveTextMeasurementCount = 0
+end
+
+local function getCachedTextSize(fontName, text, fontAlreadySet)
+    text = _tostring(text or '')
+
+    local fontMeasurements = adaptiveTextMeasurements[fontName]
+    local cached = fontMeasurements and fontMeasurements[text]
+    if (cached) then
+        return cached[1], cached[2]
+    end
+
+    if (not fontAlreadySet) then
+        _surfaceSetFont(fontName)
+    end
+
+    local width, height = _surfaceGetTextSize(text)
+    if (adaptiveTextMeasurementCount >= MAX_ADAPTIVE_TEXT_MEASUREMENTS) then
+        clearTextMeasurementCache()
+    end
+
+    fontMeasurements = adaptiveTextMeasurements[fontName]
+    if (not fontMeasurements) then
+        fontMeasurements = { }
+        adaptiveTextMeasurements[fontName] = fontMeasurements
+    end
+
+    fontMeasurements[text] = { width, height }
+    adaptiveTextMeasurementCount = adaptiveTextMeasurementCount + 1
+    return width, height
+end
+
+local function getAdaptiveTestFont(self, font, weight, size)
+    local faceKey = _tostring(font) .. '|' .. _tostring(weight)
+    local fontID = adaptiveTestFontIDs[faceKey]
+    if (not fontID) then
+        nextAdaptiveTestFontID = nextAdaptiveTestFontID + 1
+        fontID = nextAdaptiveTestFontID
+        adaptiveTestFontIDs[faceKey] = fontID
+    end
+
+    local fontName = 'danlib_adaptive_test_' .. fontID .. '_' .. size
+    local scaledSize = self:GetSize(size)
+    if (adaptiveTestFonts[fontName] ~= scaledSize) then
+        _surfaceCreateFont(fontName, {
+            font = font,
+            size = scaledSize,
+            weight = weight,
+            extended = true
+        })
+        adaptiveTestFonts[fontName] = scaledSize
+        clearTextMeasurementCache(fontName)
+    end
+
+    return fontName
+end
+
+local function registerFontSpec(name, fontSpec)
+    D3D = D3D or { }
+    D3D._FontSpecs = D3D._FontSpecs or { }
+    D3D._FontSpecs[name] = DTable:Copy(fontSpec)
+
+    if (D3D.Text and D3D.Text.RegisterFont) then
+        D3D.Text.RegisterFont(name, fontSpec)
+    end
+end
 
 function DBase:GetSize(number)
     return number * Ratio * (DDI.Scale or 1)
@@ -55,9 +136,8 @@ end
 -- Get font information by name
 function DBase:GetFontInfo(fontName)
     if (not fontCache[fontName]) then
-        surface.SetFont(fontName)
         local testText = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-        local w, h = surface.GetTextSize(testText)
+        local w, h = getCachedTextSize(fontName, testText)
         local avgCharWidth = w / _len(testText)
 
         fontCache[fontName] = {
@@ -72,33 +152,22 @@ function DBase:GetFontInfo(fontName)
 end
 
 -- Get optimal font size for given constraints
-function DBase:GetOptimalFontSize(text, maxWidth, maxHeight, baseFontSize, minSize, maxSize)
-    baseFontSize = baseFontSize or 18
-    minSize = minSize or 8
-    maxSize = maxSize or 100
-
-    local bestSize = baseFontSize
-    local testSize = baseFontSize
+function DBase:GetOptimalFontSize(text, maxWidth, maxHeight, baseFontSize, minSize, maxSize, font, weight)
+    minSize = _max(1, _floor(_tonumber(minSize) or 8))
+    maxSize = _max(minSize, _floor(_tonumber(maxSize) or 100))
+    font = font or 'Montserrat Regular'
+    weight = weight or 500
 
     -- Binary search for optimal size
     local low, high = minSize, maxSize
+    local bestSize
     while low <= high do
-        testSize = _floor((low + high) / 2)
-        local testFont = 'danlib_adaptive_test_' .. testSize
+        local testSize = _floor((low + high) / 2)
+        local testFont = getAdaptiveTestFont(self, font, weight, testSize)
 
-        -- Create temporary font for testing
-        local tbl = {
-            font = 'Montserrat Regular',
-            size = self:GetSize(testSize),
-            weight = 500,
-            extended = true
-        }
-
-        surface.CreateFont(testFont, tbl)
-        surface.SetFont(testFont)
-
-        local w, h = surface.GetTextSize(text)
-        if (w <= maxWidth and h <= maxHeight) then
+        _surfaceSetFont(testFont)
+        local width, height = getCachedTextSize(testFont, text, true)
+        if (width <= maxWidth and height <= maxHeight) then
             bestSize = testSize
             low = testSize + 1
         else
@@ -106,7 +175,8 @@ function DBase:GetOptimalFontSize(text, maxWidth, maxHeight, baseFontSize, minSi
         end
     end
 
-    return bestSize
+    -- If even the minimum size does not fit, return the smallest allowed size.
+    return bestSize or minSize
 end
 
 -- Create adaptive font that scales with container
@@ -130,7 +200,7 @@ function DBase:CreateAdaptiveFont(name, baseSize, containerPanel, text, options)
         padding = padding,
         lastWidth = 0,
         lastHeight = 0,
-        currentSize = baseSize
+        currentSize = nil
     }
 
     adaptiveFonts[name] = adaptiveData
@@ -149,15 +219,15 @@ function DBase:UpdateAdaptiveFont(name)
     end
 
     local w, h = data.container:GetSize()
-    w = w - data.padding
-    h = h - data.padding
+    w = _max(0, w - data.padding)
+    h = _max(0, h - data.padding)
 
     -- Only update if container size changed significantly
-    if (_abs(w - data.lastWidth) > 5 or _abs(h - data.lastHeight) > 5) then
+    if (data.currentSize == nil or _abs(w - data.lastWidth) > 5 or _abs(h - data.lastHeight) > 5) then
         data.lastWidth = w
         data.lastHeight = h
 
-        local optimalSize = self:GetOptimalFontSize(data.text, w, h, data.baseSize, data.minSize, data.maxSize)
+        local optimalSize = self:GetOptimalFontSize(data.text, w, h, data.baseSize, data.minSize, data.maxSize, data.font, data.weight)
         if (optimalSize ~= data.currentSize) then
             data.currentSize = optimalSize
 
@@ -168,76 +238,105 @@ function DBase:UpdateAdaptiveFont(name)
                 extended = true
             }
 
-            surface.CreateFont(data.name, tbl)
+            _surfaceCreateFont(data.name, tbl)
+            registerFontSpec(data.name, tbl)
             fontCache[data.name] = nil -- Clear cache to force refresh
+            clearTextMeasurementCache(data.name)
         end
     end
 end
 
+-- Stop tracking an adaptive font without removing its engine font definition.
+function DBase:RemoveAdaptiveFont(name)
+    if (not adaptiveFonts[name]) then
+        return false
+    end
+
+    adaptiveFonts[name] = nil
+    return true
+end
+
 -- Get text dimensions for word wrapping
 function DBase:GetTextDimensions(text, fontName)
-    surface.SetFont(fontName)
-    return surface.GetTextSize(text)
+    return getCachedTextSize(fontName, text)
+end
+
+local function appendWrappedWord(lines, currentLine, word, fontName, maxWidth)
+    local candidate = currentLine
+    if (candidate ~= '') then
+        candidate = candidate .. ' ' .. word
+    else
+        candidate = word
+    end
+
+    local candidateWidth = getCachedTextSize(fontName, candidate, true)
+    if (candidateWidth <= maxWidth) then
+        return candidate
+    end
+
+    if (currentLine ~= '') then
+        lines[#lines + 1] = currentLine
+        currentLine = ''
+    end
+
+    local wordWidth = getCachedTextSize(fontName, word, true)
+    if (wordWidth <= maxWidth) then
+        return word
+    end
+
+    -- Split an overlong word by UTF-8 codepoint, not by raw byte.
+    local partialWord = ''
+    local position = 1
+    local wordLength = _len(word)
+    while (position <= wordLength) do
+        local firstByte = _byte(word, position)
+        local charLength = 1
+        if (firstByte and firstByte >= 240 and firstByte <= 244) then
+            charLength = 4
+        elseif (firstByte and firstByte >= 224 and firstByte <= 239) then
+            charLength = 3
+        elseif (firstByte and firstByte >= 194 and firstByte <= 223) then
+            charLength = 2
+        end
+
+        for offset = 1, charLength - 1 do
+            local continuation = _byte(word, position + offset)
+            if (not continuation or continuation < 128 or continuation > 191) then
+                charLength = 1
+                break
+            end
+        end
+
+        local character = _sub(word, position, position + charLength - 1)
+        local testLine = partialWord .. character
+        local characterWidth = getCachedTextSize(fontName, testLine, true)
+        if (characterWidth <= maxWidth or partialWord == '') then
+            partialWord = testLine
+        else
+            lines[#lines + 1] = partialWord
+            partialWord = character
+        end
+
+        position = position + charLength
+    end
+
+    return partialWord
 end
 
 -- Calculate line breaks for text wrapping
 function DBase:CalculateLineBreaks(text, fontName, maxWidth)
     local lines = { }
-    local words = _Explode(' ', text)
     local currentLine = ''
 
-    surface.SetFont(fontName)
+    _surfaceSetFont(fontName)
+    local words = _Explode(' ', _tostring(text or ''))
 
-    for i, word in _ipairs(words) do
-        local testLine = currentLine
-        if (currentLine ~= '') then
-            testLine = testLine .. ' ' .. word
-        else
-            testLine = word
-        end
-
-        local w, h = surface.GetTextSize(testLine)
-
-        if (w <= maxWidth) then
-            currentLine = testLine
-        else
-            if (currentLine ~= '') then
-                DTable:Add(lines, currentLine)
-                currentLine = word
-            else
-                -- Single word is too long, try to break it
-                local chars = { }
-                for char in _gmatch(word, '.') do
-                    DTable:Add(chars, char)
-                end
-
-                local partialWord = ''
-                for j, char in _ipairs(chars) do
-                    local testChar = partialWord .. char
-                    local cw, ch = surface.GetTextSize(testChar)
-
-                    if (cw <= maxWidth) then
-                        partialWord = testChar
-                    else
-                        if (partialWord ~= '') then
-                            DTable:Add(lines, partialWord)
-                            partialWord = char
-                        else
-                            DTable:Add(lines, char)
-                            partialWord = ''
-                        end
-                    end
-                end
-
-                if partialWord ~= '' then
-                    currentLine = partialWord
-                end
-            end
-        end
+    for _, word in _ipairs(words) do
+        currentLine = appendWrappedWord(lines, currentLine, word, fontName, maxWidth)
     end
 
     if (currentLine ~= '') then
-        DTable:Add(lines, currentLine)
+        lines[#lines + 1] = currentLine
     end
 
     return lines
@@ -251,16 +350,10 @@ function DBase:CreateFont(name, size, font, weight)
         extended = true
     }
 
-    surface.CreateFont(name, tbl)
-
-    D3D = D3D or { }
-    D3D._FontSpecs = D3D._FontSpecs or { }
-    D3D._FontSpecs[name] = DTable:Copy(tbl)
-
-    if (D3D and D3D.Text and D3D.Text.RegisterFont) then
-        D3D.Text.RegisterFont(name, tbl)
-    end
+    _surfaceCreateFont(name, tbl)
+    registerFontSpec(name, tbl)
     fontCache[name] = nil
+    clearTextMeasurementCache(name)
 end
 
 --- Registers a font using a full surface.CreateFont-compatible table.
@@ -285,77 +378,35 @@ function DBase:RegisterFont(name, tbl)
         error('tbl must be a table', 2)
     end
 
-    local final = {
+    local defaults = {
         font = 'Montserrat Regular',
         size = self:GetSize(18),
         weight = 500,
         extended = true
     }
 
-    DTable:Merge(final, tbl)
-    surface.CreateFont(name, final)
-    D3D = D3D or { }
-    D3D._FontSpecs = D3D._FontSpecs or { }
-    D3D._FontSpecs[name] = table.Copy(final)
-    if (D3D and D3D.Text and D3D.Text.RegisterFont) then
-        D3D.Text.RegisterFont(name, final)
-    end
+    local final = DTable:Merge(defaults, tbl)
+    _surfaceCreateFont(name, final)
+    registerFontSpec(name, final)
     fontCache[name] = nil
+    clearTextMeasurementCache(name)
 end
 
 function DBase:LoadedFonts()
-    self:CreateFont('danlib_font_12', self:GetSize(12))
-    self:CreateFont('danlib_font_14', self:GetSize(14))
-    self:CreateFont('danlib_font_16', self:GetSize(16))
-    self:CreateFont('danlib_font_18', self:GetSize(18))
-    self:CreateFont('danlib_font_20', self:GetSize(20))
-    self:CreateFont('danlib_font_22', self:GetSize(22))
-    self:CreateFont('danlib_font_24', self:GetSize(24))
-    self:CreateFont('danlib_font_26', self:GetSize(26))
-    self:CreateFont('danlib_font_28', self:GetSize(28))
-    self:CreateFont('danlib_font_30', self:GetSize(30))
-    self:CreateFont('danlib_font_32', self:GetSize(32))
-    self:CreateFont('danlib_font_34', self:GetSize(34))
-    self:CreateFont('danlib_font_36', self:GetSize(36))
-    self:CreateFont('danlib_font_38', self:GetSize(38))
-    self:CreateFont('danlib_font_40', self:GetSize(40))
-    self:CreateFont('danlib_font_42', self:GetSize(42))
-    self:CreateFont('danlib_font_44', self:GetSize(44))
-    self:CreateFont('danlib_font_46', self:GetSize(46))
-    self:CreateFont('danlib_font_48', self:GetSize(48))
-    self:CreateFont('danlib_font_50', self:GetSize(50))
-    self:CreateFont('danlib_font_52', self:GetSize(52))
-    self:CreateFont('danlib_font_54', self:GetSize(54))
-    self:CreateFont('danlib_font_56', self:GetSize(56))
-    self:CreateFont('danlib_font_58', self:GetSize(58))
-    self:CreateFont('danlib_font_60', self:GetSize(60))
-    self:CreateFont('danlib_font_62', self:GetSize(62))
-    self:CreateFont('danlib_font_64', self:GetSize(64))
-    self:CreateFont('danlib_font_66', self:GetSize(66))
-    self:CreateFont('danlib_font_68', self:GetSize(68))
-    self:CreateFont('danlib_font_70', self:GetSize(70))
-    self:CreateFont('danlib_font_72', self:GetSize(72))
-    self:CreateFont('danlib_font_74', self:GetSize(74))
-    self:CreateFont('danlib_font_76', self:GetSize(76))
-    self:CreateFont('danlib_font_78', self:GetSize(78))
-    self:CreateFont('danlib_font_80', self:GetSize(80))
-    self:CreateFont('danlib_font_82', self:GetSize(82))
-    self:CreateFont('danlib_font_84', self:GetSize(84))
-    self:CreateFont('danlib_font_86', self:GetSize(86))
-    self:CreateFont('danlib_font_88', self:GetSize(88))
-    self:CreateFont('danlib_font_90', self:GetSize(90))
-    self:CreateFont('danlib_font_92', self:GetSize(92))
-    self:CreateFont('danlib_font_94', self:GetSize(94))
-    self:CreateFont('danlib_font_96', self:GetSize(96))
-    self:CreateFont('danlib_font_98', self:GetSize(98))
-    self:CreateFont('danlib_font_100', self:GetSize(100))
+    for size = 12, 100, 2 do
+        self:CreateFont('danlib_font_' .. size, self:GetSize(size))
+    end
 end
 DBase:LoadedFonts()
 
 -- Update all adaptive fonts
 function DBase:UpdateAllAdaptiveFonts()
-    for name, _ in _pairs(adaptiveFonts) do
-        self:UpdateAdaptiveFont(name)
+    for name, data in _pairs(adaptiveFonts) do
+        if _IsValid(data.container) then
+            self:UpdateAdaptiveFont(name)
+        else
+            adaptiveFonts[name] = nil
+        end
     end
 end
 
@@ -369,6 +420,7 @@ local function ScreenSizeChanged(oldWidth, oldHeight, newWidth, newHeight)
         needsFontUpdate = true
         -- Clear font cache on screen size change
         fontCache = { }
+        clearTextMeasurementCache()
     end
 end
 DHook:Add('OnScreenSizeChanged', 'DanLib.ScreenSizeChanged', ScreenSizeChanged)

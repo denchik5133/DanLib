@@ -2,13 +2,13 @@
  *   @addon         DanLib
  *   @component     Languages
  *   @license       MIT License
- *   @version       1.1.0
+ *   @version       1.1.2
  *   @release_date  05/07/2026
  *   @author        denchik, CastleKeeper
  *
  *   @contact
  *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
+ *                  Steam: https://steamcommunity.com/profiles/76561199493672657/
  *                  GitHub: https://github.com/denchik5133
  *
  *   @description   Localisation and internationalisation system for DanLib.
@@ -25,15 +25,18 @@
  *                  DanLib.Func:L(id [, params])
  *                      Retrieves the localised string for id in the currently
  *                      active language. Falls back to English, then to
- *                      '#langmissing'. Supports {key} token substitution via params.
+ *                      '#langmissing'. Supports named {key} substitutions and
+ *                      native Lua string.format placeholders (%s, %i, %a, etc.).
+ *                      Invalid/missing format arguments do not raise an error.
  *
  *                  DanLib.Func.RegisterLanguage(langName, stringTable)
  *                      Merges stringTable into DanLib.Temp.Languages[langName].
  *                      Used internally by language files under danlib/languages/.
  *
  *                  DanLib.Func.LoadLanguages()
- *                      Scans danlib/languages/*.lua and includes every file,
- *                      which calls RegisterLanguage internally.
+ *                      Loads .lua files from danlib/languages/ and its
+ *                      immediate subdirectories in a deterministic order.
+ *                      A broken file is reported without stopping other files.
  *
  *                  DanLib.Func.ExtendLanguage(sourceID, contributions)
  *                      Registers language keys from an external addon or removable
@@ -66,8 +69,11 @@
  *                  -- Retrieve a string:
  *                  local s = DanLib.Func:L('chat_muted')
  *
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
+ *                  -- Positional Lua string.format placeholders:
+ *                  local s = DanLib.Func:L('player.score', playerName, score)
+ *
+ *                  -- Existing named placeholders remain supported:
+ *                  local s = DanLib.Func:L('player.welcome', { player = playerName })
  *
  *   @notes         Language names used in ExtendLanguage must match the names in
  *                  DanLib.Temp.Languages (e.g. 'English', 'Russian'), not the
@@ -77,13 +83,22 @@
 
 
 local DBase = DanLib.Func
+local DTable = DanLib.Table
 local DFileUtil = DanLib.FileUtil
 
 local _type = type
 local _pairs = pairs
+local _ipairs = ipairs
 local _assert = assert
 local _tostring = tostring
+local _tonumber = tonumber
+local _pcall = pcall
+local _select = select
 local _Material = Material
+local _stringFormat = string.format
+local _stringLower = string.lower
+local _stringSub = string.sub
+local _unpack = unpack
 
 DanLib.Language = DanLib.Language or { }
 local DLanguage = DanLib.Language
@@ -236,23 +251,83 @@ end
 
 --- Retrieves a localized string based on the provided ID.
 -- @param id: The identifier for the string to retrieve.
--- @param ...: Additional parameters for string formatting.
+-- @param params: Named substitutions table, positional argument, or argument table.
+-- @param ...: Additional positional arguments for string.format.
 -- @return: The localized string, or a default "langmissing" message if not found.
-function DBase:L(ID, params)
-    local tbl = DTemp[DanLib.CONFIG.BASE.Languages or 'English'] or DTemp['English']
-    local String = ((tbl or { })[ID] or DTemp['English'][ID]) or (DTemp['English']['#langmissing'] or '[lang missing]')
-    local configTable = (DanLib.CONFIG.BASE.Languages or { })[DanLib.CONFIG.BASE.Languages or 'English']
-
-    if (configTable and configTable[2] and configTable[2][ID]) then
-        String = configTable[2][ID]
+function DBase:L(ID, params, ...)
+    local config = DanLib.CONFIG
+    local baseConfig = config and config.BASE
+    local languageName = baseConfig and baseConfig.Languages or 'English'
+    if (_type(languageName) ~= 'string') then
+        languageName = 'English'
     end
 
-    -- Replacing variables from params
-    if params then
-        for key, value in _pairs(params) do
-            local safe = _tostring(value):gsub('%%', '%%%%')
-            String = String:gsub('{' .. key .. '}', safe)
+    local english = DTemp['English'] or { }
+    local language = DTemp[languageName] or english
+    local String = language[ID]
+    if (String == nil) then
+        String = english[ID]
+    end
+
+    if (String == nil) then
+        String = english['#langmissing'] or '[lang missing]'
+    end
+
+    if (_type(String) ~= 'string') then
+        String = _tostring(String)
+    end
+
+    local namedParams = (_type(params) == 'table') and params or nil
+    local extraCount = _select('#', ...)
+    local positionalCount = namedParams and #namedParams or ((params ~= nil or extraCount > 0) and 1 or 0)
+    local formatCount = positionalCount + extraCount
+
+    -- Only interpret percent tokens when positional arguments were supplied.
+    -- pcall keeps malformed or mismatched translations from breaking callers.
+    if (formatCount > 0) then
+        local formatArgs = { }
+        local argIndex = 0
+
+        -- Preserve named params while also allowing array-style params.
+        if namedParams then
+            for i = 1, #namedParams do
+                argIndex = argIndex + 1
+                formatArgs[argIndex] = namedParams[i]
+            end
+        elseif (positionalCount > 0) then
+            argIndex = 1
+            formatArgs[argIndex] = params
         end
+
+        for i = 1, extraCount do
+            argIndex = argIndex + 1
+            formatArgs[argIndex] = _select(i, ...)
+        end
+
+        local ok, formatted = _pcall(_stringFormat, String, _unpack(formatArgs, 1, formatCount))
+        if (ok and _type(formatted) == 'string') then
+            String = formatted
+        end
+    end
+
+    -- Replace named tokens after printf formatting. A function replacement
+    -- safely handles percent signs and pattern characters in both keys/values.
+    if namedParams then
+        String = String:gsub('{(.-)}', function(key)
+            local value = namedParams[key]
+            if (value == nil) then
+                local numericKey = _tonumber(key)
+                if (numericKey ~= nil) then
+                    value = namedParams[numericKey]
+                end
+            end
+
+            if (value == nil) then
+                return '{' .. key .. '}'
+            end
+
+            return _tostring(value)
+        end)
     end
 
     return String
@@ -265,22 +340,58 @@ function DBase.RegisterLanguage(langKey, stringTable)
 	if (not DTemp[langKey]) then
 		DTemp[langKey] = stringTable
 	else
-		table.Merge(DTemp[langKey], stringTable)
+		DTable:Merge(DTemp[langKey], stringTable)
 	end
 end
 
 local LangFile = 'danlib/languages/'
--- Loads language files from the specified directory.
-function DBase.LoadLanguages()
-	DanLib.Temp.Languages = DanLib.Temp.Languages or { }
-	local files, directories = DFileUtil:Find(LangFile .. '*', 'LUA')
+local function IncludeLanguageFile(path)
+    if (AddCSLuaFile) then
+        AddCSLuaFile(path)
+    end
 
-	for k, v in _pairs(directories) do
-		for key, val in _pairs(DFileUtil:Find(LangFile .. v .. '/*', 'LUA')) do
-			AddCSLuaFile(LangFile .. v .. '/' .. val)
-			include(LangFile .. v .. '/' .. val)
-		end
-	end
+    local ok, err = _pcall(include, path)
+    if (not ok) then
+        local message = '[DanLib] Failed to load language file "' .. path .. '": ' .. _tostring(err) .. '\n'
+        if (ErrorNoHalt) then
+            ErrorNoHalt(message)
+        end
+        return false
+    end
+
+    return true
+end
+
+--- Loads language files from the root directory and its immediate subdirectories.
+function DBase.LoadLanguages()
+    DanLib.Temp.Languages = DanLib.Temp.Languages or { }
+    local files, directories = DFileUtil:Find(LangFile .. '*', 'LUA')
+    files = files or { }
+    directories = directories or { }
+    DTable:Sort(files)
+    DTable:Sort(directories)
+
+    -- Keep folder/file order stable so duplicate keys have predictable winners.
+    -- Root-level files are loaded last so manual overrides win over bundled keys.
+    for _, directory in _ipairs(directories) do
+        if (_type(directory) == 'string') then
+            local directoryFiles = DFileUtil:Find(LangFile .. directory .. '/*', 'LUA') or { }
+            DTable:Sort(directoryFiles)
+
+            for _, fileName in _ipairs(directoryFiles) do
+                if (_type(fileName) == 'string' and _stringLower(_stringSub(fileName, -4)) == '.lua') then
+                    IncludeLanguageFile(LangFile .. directory .. '/' .. fileName)
+                end
+            end
+        end
+    end
+
+    -- Root-level files are useful for standalone/manual language additions.
+    for _, fileName in _ipairs(files) do
+        if (_type(fileName) == 'string' and _stringLower(_stringSub(fileName, -4)) == '.lua') then
+            IncludeLanguageFile(LangFile .. fileName)
+        end
+    end
 end
 
 
@@ -316,7 +427,7 @@ function DBase.ExtendLanguage(sourceID, contributions)
         if (not DTemp[langName]) then
             DTemp[langName] = { }
         end
-        table.Merge(DTemp[langName], strings)
+        DTable:Merge(DTemp[langName], strings)
     end
 end
 
@@ -351,7 +462,7 @@ function DBase.RemoveLanguageExtension(sourceID)
             if (not DTemp[langName]) then
                 DTemp[langName] = { }
             end
-            table.Merge(DTemp[langName], strings)
+            DTable:Merge(DTemp[langName], strings)
         end
     end
 end

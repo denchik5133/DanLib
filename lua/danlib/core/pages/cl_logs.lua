@@ -2,236 +2,370 @@
  *   @addon         DanLib
  *   @component     Logs Page
  *   @license       MIT License
- *   @version       2.0.1
- *   @release_date  30/11/2025
+ *   @version       2.1.0
+ *   @release_date  26/11/2026
  *   @author        denchik, CastleKeeper
  *
- *   @contact       
- *                  Discord: denchik_gm
- *                  Steam: https://steamcommunity.com/profiles/76561198405398290/
- *                  GitHub: https://github.com/denchik5133
- *   
- *   @description   Client-side UI for Discord logging configuration
- *   
- *   @part_of       DanLib v3.0.0 and higher
- *                  https://github.com/denchik5133/danlib
- *
- *   @notes         For feature requests or contributions, please open an issue on GitHub.
+ *   @description   Client-side UI for Discord logging configuration.
+ *                  Uses the public metadata of DanLib.Logs.Registry.
  */
 
-
-
 local DBase = DanLib.Func
-local ui = DanLib.UI
+local DUI = DanLib.UI
+local DNet = DanLib.Net
 local DTable = DanLib.Table
+local DTimer = DanLib.Timer
 local DMaterial = DanLib.Config.Materials
 local DCustomUtils = DanLib.CustomUtils.Create
 local LOGS = DanLib.UiPanel()
 local DUtils = DanLib.Utils
 
--- LOCALIZED FUNCTIONS (PERFORMANCE)
+local _IsValid = IsValid
+local _type = type
 local _pairs = pairs
 local _ipairs = ipairs
-local _upper = string.upper
 local _lower = string.lower
-local _gsub = string.gsub
 local _ostime = os.time
+local _CurTime = CurTime
+local _Color = Color
 local _drawSimpleText = draw.SimpleText
+local _stringFormat = string.format
+local _floor = math.floor
+local _tonumber = tonumber
 
--- CONSTANTS
 local defaultFont = 'danlib_font_18'
 local secondaryFont = 'danlib_font_16'
-local smallFont = 'danlib_font_16'
+local CONFIG_POPUP_WIDTH = 650
+local CONFIG_POPUP_HEIGHT = 400
+local MODULE_OPTION_ROW_HEIGHT = 55
 
--- Priority colors
-local PRIORITY_COLORS = {
-    [1] = Color(255, 50, 50), -- CRITICAL - Red
-    [2] = Color(255, 165, 0), -- HIGH - Orange
-    [3] = Color(100, 150, 255), -- NORMAL - Blue
-    [4] = Color(150, 150, 150) -- LOW - Gray
+local WEBHOOK_CHECK = {
+    VERIFIED = 0,
+    INVALID = 1,
+    RATE_LIMITED = 2,
+    UNAVAILABLE = 3,
+    DENIED = 4,
+    BAD_FORMAT = 5
 }
 
-local PRIORITY_NAMES = {
-    [1] = 'CRITICAL',
-    [2] = 'HIGH',
-    [3] = 'NORMAL',
-    [4] = 'LOW'
-}
+-- Registry synchronization protocol.
+-- The matching server handler is documented after the file.
+local REGISTRY_REQUEST = 'DanLib.Logs.RequestRegistry'
+local REGISTRY_RESPONSE = 'DanLib.Logs.RegistryResponse'
+local REGISTRY_REQUEST_TIMEOUT = 15
 
---- Validates Discord webhook URL format
--- @param url (string): Webhook URL to validate
--- @return (boolean): True if valid, false otherwise
--- 
--- VALID FORMAT:
---   https://discord.com/api/webhooks/{WEBHOOK_ID}/{WEBHOOK_TOKEN}
---   - WEBHOOK_ID: numeric ID (minimum 17 digits)
---   - WEBHOOK_TOKEN: alphanumeric + hyphen + underscore
---
--- EXAMPLES:
---   https://discord.com/api/webhooks/1234567890123456789/abcXYZ123_-token
---   https://discordapp.com/api/webhooks/1234567890123456789/token (the old format)
---   '' (is an empty string)
---   https://example.com/webhook (no Discord)
---   https://discord.com/api/webhooks/123 (no token)
-local function isValidWebhook(url)
-    -- Empty line
-    if (not url or url == '' or url:Trim() == '') then 
-        return false
+local configContainer
+local activeConfigPopup
+local nextWebhookCheckID = 0
+local pendingWebhookChecks = { }
+local registryRequestPending = false
+local registryRequestTime = 0
+
+DanLib.Logs = DanLib.Logs or { }
+DanLib.Logs.ClientRegistry = DanLib.Logs.ClientRegistry or { }
+local ClientRegistry = DanLib.Logs.ClientRegistry
+
+local function _removeVirtualRowChildren(panel)
+    if (not _IsValid(panel)) then return end
+
+    local children = panel:GetChildren()
+    for index = #children, 1, -1 do
+        local child = children[index]
+        if _IsValid(child) then
+            local linkedPanel = child.con
+            if (_IsValid(linkedPanel) and linkedPanel ~= child) then
+                linkedPanel:Remove()
+            end
+
+            local shadowState = child._danlibShadowState
+            if (shadowState and _IsValid(shadowState.panel)) then
+                shadowState.panel:Remove()
+            end
+
+            child.con = nil
+            _removeVirtualRowChildren(child)
+            child:Remove()
+        end
     end
-    
-    -- Normalize URL
-    url = _lower(url):Trim()
-    url = _gsub(url, 'discordapp%.com', 'discord.com')
-    
-    -- Discord webhook format
-    -- Pattern breakdown:
-    -- ^https://discord%.com/api/webhooks/  - the beginning of the URL (. escaped as %.)
-    -- %d+                                  - ID (one or more digits)
-    -- /                                    - delimiter
-    -- [%w%-_]+                             - TOKEN (letters, numbers, hyphen, underscore)
-    -- $                                    - end of line (nothing after the token)
-    local isValid = url:match('^https://discord%.com/api/webhooks/%d+/[%w%-_]+$') ~= nil
-    return isValid
 end
 
---- Gets the log values from the configuration.
--- @return (table): Log values
-function LOGS:GetLOGSValues()
-    return DBase:RetrieveUpdatedVariable('BASE', 'Logs') or DanLib.ConfigMeta.BASE:GetValue('Logs')
+local function _normalizeWebhook(url)
+    if (_type(url) ~= 'string' or #url > 512) then
+        return
+    end
+
+    url = url:match('^%s*(.-)%s*$')
+    local scheme, host, webhookID, token = url:match('^([^:]+)://([^/]+)/api/webhooks/(%d+)/([%w._%-]+)$')
+    if (not scheme or _lower(scheme) ~= 'https' or not webhookID or not token) then
+        return
+    end
+
+    host = _lower(host)
+    if (host ~= 'discord.com' and host ~= 'discordapp.com') then
+        return
+    end
+
+    if (#webhookID < 17 or #webhookID > 20 or #token > 256) then
+        return
+    end
+
+    return 'https://discord.com/api/webhooks/' .. webhookID .. '/' .. token
 end
 
---- Fills the panel with the required interface components.
-function LOGS:FillPanel()
-    local width = ui:ClampScaleW(self, 700, 800)
-    local height = ui:ClampScaleH(self, 550, 550)
+local function _isValidWebhook(url)
+    return _normalizeWebhook(url) ~= nil
+end
 
-    self:SetHeader('Logs setup')
-    self:SetPopupWide(width)
-    self:SetExtraHeight(height)
-    self:SetSettingsFunc(DBase:L('#help'), nil, function() 
-        gui.OpenURL('https://discord.com/channels/849615817355558932/1129356041314914314/1129357663189340172') 
+local function _showWebhookCheckResult(status)
+    local message
+    local notificationType = 'ERROR'
+
+    if (status == WEBHOOK_CHECK.VERIFIED) then
+        message = DBase:L('#logs.webhook.valid')
+        notificationType = 'SUCCESS'
+    elseif (status == WEBHOOK_CHECK.INVALID) then
+        message = DBase:L('#logs.webhook.invalid')
+    elseif (status == WEBHOOK_CHECK.RATE_LIMITED) then
+        message = DBase:L('#logs.webhook.rate_limited')
+        notificationType = 'WARNING'
+    elseif (status == WEBHOOK_CHECK.BAD_FORMAT) then
+        message = DBase:L('#logs.webhook.invalid_format')
+    elseif (status == WEBHOOK_CHECK.DENIED) then
+        message = DBase:L('#access.denied')
+    else
+        message = DBase:L('#logs.webhook.unavailable')
+        notificationType = 'WARNING'
+    end
+
+    DBase:SidePopupNotification(message, notificationType, 5)
+end
+
+DNet:On('DanLib.Logs.WebhookValidationResult', function()
+    local requestID = DNet:UInt(16)
+    local status = DNet:UInt(8)
+    local callback = pendingWebhookChecks[requestID]
+    pendingWebhookChecks[requestID] = nil
+
+    if callback then callback(status) end
+end)
+
+local function _requestWebhookValidation(url, callback)
+    repeat
+        nextWebhookCheckID = (nextWebhookCheckID % 65535) + 1
+    until not pendingWebhookChecks[nextWebhookCheckID]
+
+    local requestID = nextWebhookCheckID
+    pendingWebhookChecks[requestID] = callback
+
+    DTimer:Simple(20, function()
+        local pendingCallback = pendingWebhookChecks[requestID]
+        if pendingCallback then
+            pendingWebhookChecks[requestID] = nil
+            pendingCallback(WEBHOOK_CHECK.UNAVAILABLE)
+        end
     end)
 
-    self.grid = DBase.CreateGridPanel(self):CustomUtils()
-    self.grid:Pin(FILL, 20)
+    DNet:Open('DanLib.Logs.ValidateWebhook'):Str(url):UInt(requestID, 16):Up()
+end
+
+local function _verifyWebhookWithDiscord(url, onVerified)
+    local normalizedURL = _normalizeWebhook(url)
+    if (not normalizedURL) then
+        _showWebhookCheckResult(WEBHOOK_CHECK.BAD_FORMAT)
+        return
+    end
+
+    DBase:SidePopupNotification(DBase:L('#logs.webhook.checking'), 'INFO', 4)
+    _requestWebhookValidation(normalizedURL, function(status)
+        if (status ~= WEBHOOK_CHECK.VERIFIED) then
+            _showWebhookCheckResult(status)
+            return
+        end
+
+        local result = onVerified(normalizedURL)
+        if (result == true) then
+            _showWebhookCheckResult(WEBHOOK_CHECK.VERIFIED)
+        elseif (result == WEBHOOK_CHECK.DENIED) then
+            _showWebhookCheckResult(WEBHOOK_CHECK.DENIED)
+        else
+            _showWebhookCheckResult(WEBHOOK_CHECK.UNAVAILABLE)
+        end
+    end)
+end
+
+local function _getCurrentLogsValues()
+    return DBase:RetrieveUpdatedVariable('BASE', 'Logs') or DanLib.ConfigMeta.BASE:GetValue('Logs') or { }
+end
+
+function LOGS:GetLOGSValues()
+    return _getCurrentLogsValues()
+end
+
+--- Requests the public source metadata from the server.
+function LOGS:RequestRegistry()
+    if (registryRequestPending and _CurTime() - registryRequestTime < REGISTRY_REQUEST_TIMEOUT) then
+        return
+    end
+
+    registryRequestPending = true
+    registryRequestTime = _CurTime()
+    DNet:Open(REGISTRY_REQUEST):Up()
+
+    DTimer:Simple(REGISTRY_REQUEST_TIMEOUT, function()
+        if (registryRequestPending and _CurTime() - registryRequestTime >= REGISTRY_REQUEST_TIMEOUT) then
+            registryRequestPending = false
+            DBase:PrintType('Logs', DBase:GetColor('Yellow'), 'Timed out while requesting registered log sources.')
+        end
+    end)
+end
+
+DNet:On(REGISTRY_RESPONSE, function()
+    local count = DNet:UInt(16)
+    local received = { }
+
+    -- Defensive cap. The server should enforce the same limit.
+    count = math.min(count or 0, 512)
+
+    for _ = 1, count do
+        local id = DNet:Str()
+        local name = DNet:Str()
+        local description = DNet:Str()
+        local color = DNet:UInt(24)
+
+        if (_type(id) == 'string' and id ~= '' and #id <= 64) then
+            received[id] = {
+                ID = id,
+                Name = _type(name) == 'string' and name or id,
+                Description = _type(description) == 'string' and description or '',
+                Color = _type(color) == 'number' and _Color(_floor(color / 65536) % 256, _floor(color / 256) % 256, color % 256) or _Color(23, 100, 200)
+            }
+        end
+    end
+
+    ClientRegistry = received
+    DanLib.Logs.ClientRegistry = received
+    registryRequestPending = false
+
+    if (_IsValid(LOGS.Panel) and _IsValid(LOGS.grid)) then
+        LOGS:Refresh()
+    end
+
+    -- If the module popup was opened while the registry was still loading,
+    -- rebuild it now that the source metadata has arrived.
+    if (activeConfigPopup and _IsValid(configContainer)) then
+        local popupData = activeConfigPopup
+        configContainer:Remove()
+        configContainer = nil
+        activeConfigPopup = nil
+        LOGS:CreateConfigPopup(popupData.key, popupData.values)
+    end
+end)
+
+function LOGS:FillPanel()
+    local width = DUI:ClampScaleW(self, 700, 700)
+    local height = DUI:ClampScaleH(self, 400, 400)
+
+    self:SetHeader(DBase:L('#logs.setup.title'))
+    self:SetPopupWide(width)
+    self:SetExtraHeight(height)
+
+    self.grid = DBase.CreateGridPanel(self)
+    self.grid:Pin(nil, 20)
     self.grid:SetColumns(3)
     self.grid:SetHorizontalMargin(12)
     self.grid:SetVerticalMargin(12)
 
-    -- Updating panel
     self:Refresh()
+    self:RequestRegistry()
 end
 
---- Adds a new log to the list.
 function LOGS:AddNewLog()
-    DBase:RequestTextPopup(DBase:L('#webhook.url'), DBase:L('#webhook.url.Description'), '', nil,  function(webhook)
-        local values = self:GetLOGSValues()
-        DTable:Add(values, { 
-            Name = 'New Webhook', 
-            Webhook = webhook,
-            Time = _ostime(), 
-            Modules = {} 
-        })
+    DBase:RequestTextPopup(DBase:L('#webhook.url'), DBase:L('#webhook.url.Description'), '', nil, function(webhook)
+        _verifyWebhookWithDiscord(webhook, function(validatedWebhook)
+            local values = _getCurrentLogsValues()
+            DTable:Add(values, {
+                Name = DBase:L('#logs.new.webhook'),
+                Webhook = validatedWebhook,
+                Time = _ostime(),
+                Modules = { }
+            })
 
-        DBase:TutorialSequence(4, 5)
-        DBase:SetConfigVariable('BASE', 'Logs', values)
-        self:Refresh()
-    end, nil, nil, isValidWebhook)
+            if (not DBase:SetConfigVariable('BASE', 'Logs', values)) then
+                return WEBHOOK_CHECK.DENIED
+            end
+
+            if (_IsValid(self) and _IsValid(self.grid)) then self:Refresh() end
+            return true
+        end)
+    end, nil, nil, _isValidWebhook)
 end
 
---- Refreshes the panel to show the current logs.
 function LOGS:Refresh()
+    if (not _IsValid(self.grid)) then
+        return
+    end
     self.grid:Clear()
 
     local values = self:GetLOGSValues()
-    local sorted = {}
+    local sorted = { }
 
-    -- Log sorting
-    for k, v in _pairs(values) do
-        -- WE DELETE ONLY THE OLD EMPTY WEBHOOKS (if they remain in the config)
-        if (not v.Webhook and not v.WebhookConfigured) then
-            DBase:PrintType('Logs', Color(255, 165, 0), ' Found invalid webhook entry in config, removing: ', color_white, v.Name or k)
-            values[k] = nil
+    for key, value in _pairs(values) do
+        if (_type(value) ~= 'table' or (not value.Webhook and not value.WebhookConfigured)) then
+            DBase:PrintType('Logs', _Color(255, 165, 0), ' Found invalid webhook entry in config, removing: ', color_white, value and value.Name or key)
+            values[key] = nil
         else
-            DTable:Add(sorted, { k, k })
+            DTable:Add(sorted, { key, key })
         end
     end
+
     DTable:SortByMember(sorted, 1, true)
 
-    for _, v in _ipairs(sorted) do
-        local key = v[1]
-        local Panel = self:CreateLogPanel(key, values)
-        self.grid:AddCell(Panel, nil, false)
+    for _, entry in _ipairs(sorted) do
+        local panel = self:CreateLogPanel(entry[1], values)
+        self.grid:AddCell(panel, nil, false)
     end
 
-    -- Add new button
     local addButton = DBase.CreateUIButton(nil, {
         tall = 45,
-        text = { 'Add new' },
-        click = function(sl)
+        text = { DBase:L('#logs.add') },
+        click = function()
             self:AddNewLog()
         end
     })
     self.grid:AddCell(addButton, nil, false)
 end
 
---- Creates a panel to display log information.
--- @param key (string): Log key
--- @param values (table): Log data
--- @return (Panel): The panel created
 function LOGS:CreateLogPanel(key, values)
     local panel = DCustomUtils()
+    local logData = values[key]
+    local webhookTime = ''
+    local nextWebhookTimeUpdate = 0
+
     panel:PinMargin(TOP, nil, nil, nil, self.Margin10)
     panel:SetTall(45)
     panel:ApplyBackground(DBase:Theme('secondary_dark'), 6)
-    panel:ApplyEvent(nil, function(sl, w, h)
-        local webhookName = values[key].Name
-        local webhookTime = DBase:FormatHammerTime(values[key].Time) or ''
-        DUtils:DrawDualText(12, h / 2 - 2, webhookName, secondaryFont, DBase:Theme('title'), webhookTime, smallFont, DBase:Theme('text', 150), TEXT_ALIGN_LEFT, nil, w - 30)
+    panel:ApplyEvent(nil, function(_, w, h)
+        local currentTime = _CurTime()
+        if (currentTime >= nextWebhookTimeUpdate) then
+            webhookTime = DBase:FormatHammerTime(logData.Time) or ''
+            nextWebhookTimeUpdate = currentTime + 60
+        end
+        DUtils:DrawDualText(12, h / 2 - 2, logData.Name or DBase:L('#logs.new.webhook'), secondaryFont, DBase:Theme('title'), webhookTime, secondaryFont, DBase:Theme('text', 150), TEXT_ALIGN_LEFT, nil, w - 30)
     end)
 
     self:AddLogButtons(panel, key, values)
     return panel
 end
 
---- Adds buttons to the log panel.
--- @param panel (Panel): Log panel
--- @param key (string): Log key
--- @param values (table): Log data
 function LOGS:AddLogButtons(panel, key, values)
     local size = 30
     local topMargin = (panel:GetTall() - size) / 2
 
     local buttons = {
-        {
-            Name = DBase:L('#edit.name'),
-            Icon = DMaterial['Edit'],
-            Func = function()
-                self:EditLogName(values, key)
-            end
-        },
-        {
-            Name = DBase:L('#modules'),
-            Icon = DMaterial['Module'],
-            Func = function()
-                self:CreateConfigPopup(key, values)
-            end
-        },
-        {
-            Name = 'WebHook',
-            Icon = DMaterial['Link'],
-            Func = function()
-                self:EditWebhook(values, key)
-            end
-        },
-        {
-            Name = DBase:L('#delete'),
-            Icon = DMaterial['Delete'],
-            Col = DBase:GetColor('Red'),
-            Func = function()
-                self:DeleteLog(values, key)
-            end
-        }
+        { Name = DBase:L('#edit.name'), Icon = DMaterial['Edit'], Func = function() self:EditLogName(values, key) end },
+        { Name = DBase:L('#modules'), Icon = DMaterial['Module'], Func = function() self:CreateConfigPopup(key, values) end },
+        { Name = DBase:L('#logs.webhook.label'), Icon = DMaterial['Link'], Func = function() self:EditWebhook(values, key) end },
+        { Name = DBase:L('#delete'), Icon = DMaterial['Delete'], Col = DBase:GetColor('Red'), Func = function() self:DeleteLog(values, key) end }
     }
 
     DBase.CreateUIButton(panel, {
@@ -241,170 +375,185 @@ function LOGS:AddLogButtons(panel, key, values)
         tooltip = { DBase:L('#edit'), nil, nil, TOP },
         click = function(sl)
             local context = DBase:UIContextMenu()
-            for _, v in _ipairs(buttons) do
-                context:Option(v.Name, v.Col or nil, v.Icon, v.Func)
+            for _, entry in _ipairs(buttons) do
+                context:Option(entry.Name, entry.Col or nil, entry.Icon, entry.Func)
             end
 
-            local mouse_x = gui.MouseX()
-            local mouse_y = gui.MouseY()
-            context:Open(mouse_x + 30, mouse_y - 24, button)
+            context:Open(gui.MouseX() + 30, gui.MouseY() - 24, nil, sl)
         end
     })
 end
 
---- Edits the log name.
--- @param values (table): Log data
--- @param key (string): Log key
 function LOGS:EditLogName(values, key)
     DBase:RequestTextPopup(DBase:L('#webhook.name'), DBase:L('#webhook.name.description'), values[key].Name, nil, function(name)
-        values[key].Name = name
-        DBase:TutorialSequence(4, 6)
-        DBase:SetConfigVariable('BASE', 'Logs', values)
+        local currentValues = _getCurrentLogsValues()
+        if (not currentValues[key]) then
+            return
+        end
+        currentValues[key].Name = name
+        DBase:SetConfigVariable('BASE', 'Logs', currentValues)
     end)
 end
 
---- Removes the log from the list.
--- @param values (table): Log data
--- @param key (string): Log key
 function LOGS:DeleteLog(values, key)
     DBase:QueriesPopup(DBase:L('#deletion'), DBase:L('#deletion.description'), nil, function()
-        local values = self:GetLOGSValues()
-        values[key] = nil
-        DBase:TutorialSequence(4, 6)
-        DBase:SetConfigVariable('BASE', 'Logs', values)
+        local currentValues = self:GetLOGSValues()
+        currentValues[key] = nil
+        DBase:SetConfigVariable('BASE', 'Logs', currentValues)
         self:Refresh()
     end)
 end
 
---- Edits the webhook URL.
--- @param values (table): Log data
--- @param key (string): Log key
 function LOGS:EditWebhook(values, key)
-    -- The current webhook is never sent to clients. An empty field means
-    -- "replace the configured webhook" and the server preserves it otherwise.
+    -- The current webhook URL is intentionally never sent to clients.
     DBase:RequestTextPopup(DBase:L('#webhook.url'), DBase:L('#webhook.url.Description'), '', nil, function(webhook)
-        values[key].Webhook = webhook
-        DBase:TutorialSequence(4, 6)
-        DBase:SetConfigVariable('BASE', 'Logs', values)
-    end, nil, nil, isValidWebhook)
+        _verifyWebhookWithDiscord(webhook, function(validatedWebhook)
+            local currentValues = _getCurrentLogsValues()
+            if (not currentValues[key]) then
+                return WEBHOOK_CHECK.UNAVAILABLE
+            end
+
+            currentValues[key].Webhook = validatedWebhook
+            if (not DBase:SetConfigVariable('BASE', 'Logs', currentValues)) then
+                return WEBHOOK_CHECK.DENIED
+            end
+            return true
+        end)
+    end, nil, nil, _isValidWebhook)
 end
 
---- Creates a configuration popup for the module.
--- @param key (string): Log key
--- @param values (table): Log data
 function LOGS:CreateConfigPopup(key, values)
-    if ui:valid(Container) then
+    if DUI:Valid(configContainer) then
         return
     end
 
-    local Changed = false
-
-    Container = DCustomUtils(nil, 'DanLib.UI.PopupBasis')
-    Container:SetHeader('Module Configuration')
-    local x, y = 650, 400
-    Container:SetPopupWide(x)
-    Container:SetExtraHeight(y)
-    Container.OnClose = function()
-        if Changed then
+    local changed = false
+    configContainer = DCustomUtils(nil, 'DanLib.UI.PopupBasis')
+    activeConfigPopup = { key = key, values = values }
+    configContainer:SetHeader(DBase:L('#logs.module.config.title'))
+    configContainer:SetPopupWide(CONFIG_POPUP_WIDTH)
+    configContainer:SetExtraHeight(CONFIG_POPUP_HEIGHT)
+    configContainer.OnClose = function()
+        if changed then 
             DBase:SetConfigVariable('BASE', 'Logs', values)
-            self:Refresh()
         end
+        configContainer = nil
+        activeConfigPopup = nil
     end
 
-    self:CreatePopupTitle(Container, '#SelectWebhook')
+    self:CreatePopupTitle(configContainer, '#SelectWebhook')
 
-    local fieldsBack = DCustomUtils(Container, 'DanLib.UI.Scroll')
-    fieldsBack:Pin(FILL, 5)
+    local fieldsBack = DBase.CreateUIScroll(configContainer)
+    fieldsBack:Pin(nil, 5)
     fieldsBack:ToggleScrollBar()
 
-    self:CreateModuleCheckboxes(fieldsBack, key, values)
+    if (not next(ClientRegistry)) then
+        self:RequestRegistry()
+        local emptyLabel = DCustomUtils(fieldsBack)
+        emptyLabel:Dock(TOP)
+        emptyLabel:DockMargin(8, 12, 8, 8)
+        emptyLabel:SetTall(48)
+        emptyLabel:ApplyEvent(nil, function(_, w, h)
+            _drawSimpleText(DBase:L('#logs.registry.loading'), secondaryFont, w / 2, h / 2, DBase:Theme('text', 150), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        end)
+        return
+    end
+
+    self:CreateModuleCheckboxes(fieldsBack, key, values, function()
+        changed = true
+    end)
 end
 
---- Creates a title for the popup window.
--- @param parent (Panel): Parent Panel
--- @param titleKey (string): Title key
 function LOGS:CreatePopupTitle(parent, titleKey)
     local title = DUtils:TextWrap(DBase:L(titleKey), defaultFont, 500)
-    local title_y = DUtils:TextSize(title, defaultFont).y
-
+    local titleY = DUtils:TextSize(title, defaultFont).y
     local titlePanel = DCustomUtils(parent)
     titlePanel:Pin(TOP, 2)
-    titlePanel:SetTall(title_y)
-    titlePanel:ApplyEvent(nil, function(sl, w, h)
+    titlePanel:SetTall(titleY)
+    titlePanel:ApplyEvent(nil, function(_, w)
         draw.DrawText(title, defaultFont, w / 2, 4, DBase:Theme('text'), TEXT_ALIGN_CENTER)
     end)
 end
 
---- Creates checkboxes for modules in the popup window.
--- @param parent (Panel): Parent panel for the checkboxes
--- @param key (string): Log key
--- @param values (table): Log data
-function LOGS:CreateModuleCheckboxes(parent, key, values)
-    -- GROUPING BY ADDONS
-    local addons = {}
-    
-    for k, v in _pairs(DanLib.ModulesMetaLogs) do
-        local addonName = v.Addon or 'Unknown'
-        addons[addonName] = addons[addonName] or {}
-        DTable:Add(addons[addonName], { v.Sort, k, v })
-    end
-    
-    -- SORTING ADDONS ALPHABETICALLY
-    local sortedAddons = {}
-    for addonName, _ in _pairs(addons) do
-        DTable:Add(sortedAddons, addonName)
-    end
-    DTable:Sort(sortedAddons)
-    
-    -- DISPLAY BY ADDONS
-    for _, addonName in _ipairs(sortedAddons) do
-        local addonModules = addons[addonName]
-        
-        -- Sorting modules inside the addon
-        DTable:SortByMember(addonModules, 1, true)
-        
-        -- ADDON HEADER
-        local addonHeader = DCustomUtils(parent)
-        addonHeader:PinMargin(TOP, 10, 10, 5)
-        addonHeader:SetTall(24)
-        addonHeader:ApplyEvent(nil, function(sl, w, h)
-            DUtils:DrawRoundedBox(4, 0, 0, w, h, DBase:Theme('primary'))
-            -- Addon icon (optional)
-            _drawSimpleText(string.format('%s ( %s modules )', addonName, #addonModules), secondaryFont, 0, h / 2, DBase:Theme('text', 150), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        end)
-        
-        -- MODULES INSIDE THE ADDON
-        for _, v in _ipairs(addonModules) do
-            local moduleKey = v[2]
-            local moduleLog = v[3]
+--- Builds the module selection from the synchronized public registry.
+function LOGS:CreateModuleCheckboxes(parent, key, values, onChange)
+    local moduleEntries = { }
 
-            local panel = DCustomUtils(parent)
-            panel:PinMargin(TOP, 10, 10, 10)
-            panel:ApplyShadow(10, false, 8)
-            panel:SetTall(45)
-            panel:ApplyEvent(nil, function(sl, w, h)
-                local decor = moduleLog.Color or DBase:Theme('decor')
+    for sourceID, source in _pairs(ClientRegistry) do
+        moduleEntries[#moduleEntries + 1] = {
+            ID = sourceID,
+            Name = source.Name or sourceID,
+            Description = source.Description or '',
+            Color = source.Color or DBase:Theme('decor')
+        }
+    end
+
+    table.sort(moduleEntries, function(a, b)
+        local aName = _lower(a.Name)
+        local bName = _lower(b.Name)
+        if (aName == bName) then
+            return a.ID < b.ID
+        end
+        return aName < bName
+    end)
+
+    local virtualItems = { }
+    for _, source in _ipairs(moduleEntries) do
+        virtualItems[#virtualItems + 1] = {
+            kind = 'module',
+            source = source
+        }
+    end
+
+    parent:SetVirtualized(true, {
+        items = virtualItems,
+        rowHeight = MODULE_OPTION_ROW_HEIGHT,
+        overscan = 3,
+        createRow = function(canvas)
+            local row = DCustomUtils(canvas)
+            row:SetPaintBackgroundEnabled(false)
+            row:SetPaintBorderEnabled(false)
+            return row
+        end,
+        bindRow = function(row, item)
+            local source = item.source
+            local sourceID = source.ID
+            local modulePanel = DCustomUtils(row)
+            modulePanel:PinMargin(TOP, 6, nil, 6)
+            modulePanel:SetTall(45)
+            modulePanel:ApplyEvent(nil, function(_, w, h)
+                local decor = source.Color
                 DUtils:DrawRoundedBox(0, 0, w, h, DBase:Theme('secondary_dark'))
                 DUtils:DrawRoundedMask(6, 0, 0, w, h, function()
                     DUtils:DrawRect(0, 0, 4, h, decor)
                 end)
-                DUtils:DrawDualText(14, h / 2 - 2, moduleKey, defaultFont, decor, moduleLog.Description, secondaryFont, DBase:Theme('text', 100), TEXT_ALIGN_LEFT, nil, w - 60)
+                DUtils:DrawDualText(14, h / 2 - 2, source.Name, secondaryFont, decor, source.Description, secondaryFont, DBase:Theme('text', 100), TEXT_ALIGN_LEFT, nil, w - 60)
             end)
 
-            local CheckBox = DBase.CreateCheckbox(panel)
-            CheckBox:PinMargin(RIGHT, nil, 8, 10, 8)
-            CheckBox:SetWide(30)
-            CheckBox:SetValue(values[key].Modules[moduleKey] or false)
-            CheckBox:DisableShadows(10)
+            local logData = values[key]
+            local moduleValues = logData and logData.Modules
+            DBase.CreateUICheckbox(modulePanel, {
+                dock_indent = { RIGHT, nil, 8, 10, 8 },
+                wide = 30,
+                value = moduleValues and moduleValues[sourceID] == true or false,
+                shadow = { 10, false, 3 },
+                change = function(_, value)
+                    values[key] = values[key] or { }
+                    values[key].Modules = values[key].Modules or { }
+                    values[key].Modules[sourceID] = value == true
 
-            function CheckBox:OnChange(value)
-                values[key] = values[key] or {}
-                values[key].Modules[moduleKey] = value
-                DBase:TutorialSequence(4, 6)
-                DBase:SetConfigVariable('BASE', 'Logs', values)
-            end
+                    if onChange then
+                        onChange()
+                    else
+                        DBase:SetConfigVariable('BASE', 'Logs', values)
+                    end
+                end
+            })
+        end,
+        unbindRow = function(row)
+            _removeVirtualRowChildren(row)
         end
-    end
+    })
 end
 
 LOGS:SetBase('DanLib.UI.PopupBasis')
