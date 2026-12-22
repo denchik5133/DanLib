@@ -456,7 +456,7 @@ do
         bottomText = self:CleanMarkupText(bottomText)
 
         -- Function for trimming text with addition '...'
-        local function truncateText(text, font, maxWidth)
+        local function _truncateText(text, font, maxWidth)
             -- If maxWidth is not set, return the text unchanged
             if (maxWidth == nil) then
                 return text
@@ -480,8 +480,8 @@ do
         end
 
         -- Text cropping if maxWidth is set
-        topText = truncateText(topText, topFont, maxWidth)
-        bottomText = truncateText(bottomText, bottomFont, maxWidth)
+        topText = _truncateText(topText, topFont, maxWidth)
+        bottomText = _truncateText(bottomText, bottomFont, maxWidth)
 
         -- Returns the height
         local topHeight = self:TextSize(topText, topFont).h

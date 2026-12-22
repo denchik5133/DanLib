@@ -27,6 +27,7 @@ local _floor = math.floor
 local _Clamp = math.Clamp
 local _sqrt = math.sqrt
 local _type = type
+local _pcall = pcall
 local _Color = Color
 local _IsColor = IsColor
 local _ScrW, _ScrH = ScrW, ScrH
@@ -121,7 +122,7 @@ local function _ResolveTooltipMaterial(value)
             return nil
         end
 
-        local success, material = pcall(Material, materialPath, 'smooth')
+        local success, material = _pcall(Material, materialPath, 'smooth')
         if (not success or not material) then
             return nil
         end
@@ -131,7 +132,7 @@ local function _ResolveTooltipMaterial(value)
     end
 
     if (value.IsError) then
-        local success, isError = pcall(value.IsError, value)
+        local success, isError = _pcall(value.IsError, value)
         if (success and isError) then
             return nil
         end
@@ -200,9 +201,9 @@ local function _GetTooltipMaterialSize(material)
 
     local width, height = 64, 64
     if (material and material.GetTexture) then
-        local success, texture = pcall(material.GetTexture, material, '$basetexture')
+        local success, texture = _pcall(material.GetTexture, material, '$basetexture')
         if (success and texture and texture.Width and texture.Height) then
-            local sizeSuccess, textureWidth, textureHeight = pcall(function()
+            local sizeSuccess, textureWidth, textureHeight = _pcall(function()
                 return texture:Width(), texture:Height()
             end)
 
@@ -263,8 +264,14 @@ local function _NormalizeRichTooltip(options)
     local title = _type(options.title) == 'string' and options.title or nil
     local description = _type(options.description) == 'string' and options.description or nil
     local image, imageURL = _ResolveTooltipImageSource(options)
-    if (title == '') then title = nil end
-    if (description == '') then description = nil end
+    
+    if (title == '') then
+        title = nil
+    end
+
+    if (description == '') then
+        description = nil
+    end
 
     local icon = _ResolveTooltipIcon(options.icon)
     if (not title and not description and not image and not imageURL and not icon) then

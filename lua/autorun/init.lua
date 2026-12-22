@@ -19,7 +19,7 @@
 
 
 DanLib_AddonsName = 'DanLib'
-DanLib_Version = '4.0.0'
+DanLib_Version = '4.1.0'
 DanLib_Author = '76561199493672657'
 DanLib_Key = 'DanLib-8f3A5c2E-9d1B7e4A-6c8F2b5D'
 DanLib_ReleaseDate = '10/4/2023'

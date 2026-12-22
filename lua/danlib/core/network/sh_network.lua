@@ -19,7 +19,7 @@
  *   @how it works
  *                  The server registers ONE GMod network string: "DanLib.Net.Channel".
  *                  Every Open() call starts that single channel and writes the message
- *                  name as the first string in the payload.  The router on the receiver
+ *                  name as the first string in the payload. The router on the receiver
  *                  reads that name and dispatches to the correct handler.
  *                  DNet:On() just stores a function in a plain Lua table — no GMod
  *                  string table involved at all.
@@ -80,7 +80,7 @@
  *                  - DanLib.Network (old API) is kept for backward compatibility and
  *                    still uses direct util.AddNetworkString per string.
  *                  - Each message pays a small overhead: the name string is written
- *                    at the start of every payload.  For short names this is ~1–40 bytes.
+ *                    at the start of every payload. For short names this is ~1–40 bytes.
  *                  - Only one GMod network string slot is used for all DanLib.Net traffic.
  */
 

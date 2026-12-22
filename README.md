@@ -2,7 +2,7 @@
 
 DanLib is a foundational library for Garry's Mod addons, providing shared networking, UI components, configuration, localization, and utilities.
 
-> **Version:** 4.0.0 · **License:** MIT · **Workshop ID:** `2418668622`
+> **Version:** 4.1.0 · **License:** MIT · **Workshop ID:** `2418668622`
 
 ## Installation
 

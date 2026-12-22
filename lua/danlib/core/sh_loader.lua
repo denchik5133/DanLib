@@ -2,7 +2,7 @@
  *   @addon         DanLib
  *   @component     Loader
  *   @license       MIT License
- *   @version       2.0.1
+ *   @version       2.0.2
  *   @release_date  10/04/2023
  *   @author        denchik, CastleKeeper
  *
@@ -191,7 +191,7 @@ end
 
 -- Initializes the loader and prints the "Starts loading" message
 function LOADER:SetStartsLoading()
-    _MsgC(COLOR_BRACKET, '\n[', COLOR_WHITE, self:GetName(), COLOR_BRACKET, '] ', COLOR_YELLOW, 'Starts loading ', COLOR_TIME, _printTime() .. '\n')
+    _MsgC(COLOR_BRACKET, '\n[', COLOR_WHITE, self:GetName(), COLOR_BRACKET, '] ', COLOR_YELLOW, 'Starts loading', COLOR_VERSION, ' | ', COLOR_TIME, _printTime() .. '\n')
     
     self.rootDirs = { }
     self.currentGroup = nil
@@ -351,14 +351,12 @@ end
 function LOADER:IncludeDir(directory, recursive, ignoreFiles)
     ignoreFiles = ignoreFiles or { }
     local path = self:GetLoadDirectory()
-    
     self.stats = self.stats or {
         loaded = 0,
         dirs = 0
     }
     
     local counts = _loadDirectoryRecursive(self, directory, ignoreFiles, path)
-    
     local dirInfo = {
         dir = directory,
         count = counts.total,
@@ -480,9 +478,8 @@ function LOADER:Register()
     end
     
     local time = _mathRound(_SysTime() - self.start, 4) .. 's'
-    local stats = self.stats
     local versionStr = self.version and (' | v' .. self.version) or ''
-    _MsgC(COLOR_BRACKET, '[', COLOR_WHITE, self:GetName(), COLOR_BRACKET, '] ', COLOR_SUCCESS, 'Successfully loaded ', COLOR_WHITE, _tostring(stats.loaded), ' files ', COLOR_GRAY, 'from ', COLOR_WHITE, _tostring(#self.rootDirs), ' directories ', COLOR_GRAY, 'in ', COLOR_TIME, time, COLOR_VERSION, versionStr, '\n')
+    _MsgC(COLOR_BRACKET, '[', COLOR_WHITE, self:GetName(), COLOR_BRACKET, '] ', COLOR_SUCCESS, 'Successfully loaded ', COLOR_WHITE, _tostring(self.stats.loaded), ' files ', COLOR_GRAY, 'from ', COLOR_WHITE, _tostring(#self.rootDirs), ' directories ', COLOR_GRAY, 'in ', COLOR_TIME, time, COLOR_VERSION, versionStr, '\n')
 
     hook.Run('DanLib.Loader.OnRegister', self)
 end

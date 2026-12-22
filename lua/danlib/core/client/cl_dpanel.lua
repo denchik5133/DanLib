@@ -101,9 +101,9 @@ function DBase:CreateModelPanel(parent)
     Panel.ModelPanel:Pin()
 
     -- Configuring the behaviour of the model during rendering.
-    function Panel.ModelPanel:LayoutEntity()
+    -- function Panel.ModelPanel:LayoutEntity()
         -- Here you can add logic for animation or other actions with the model.
-    end
+    -- end
 
     -- Sets the model to be displayed.
     function Panel.ModelPanel:SetModel(sModel)

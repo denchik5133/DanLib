@@ -2,7 +2,7 @@
  *   @addon         DanLib
  *   @component     UI Labeled Slider
  *   @license       MIT License
- *   @version       1.0.0
+ *   @version       1.0.2
  *   @description   A lightweight horizontal slider with optional labeled marks.
  */
 
@@ -12,16 +12,20 @@ local DBase = DanLib.Func
 local DUtils = DanLib.Utils
 local PANEL = DanLib.UiPanel()
 
-local TRACK_CENTER_Y = 36
-local LABELED_TRACK_CENTER_Y = 56
 local KNOB_WIDTH = 9
 local KNOB_HEIGHT = 18
-local MIN_CONTROL_HEIGHT = 54
-local MIN_LABELED_CONTROL_HEIGHT = 96
+local TRACK_BOTTOM_PAD = 6      -- space under the track/knob
+local LABEL_TOP_PAD = 6         -- small fixed distance from panel top to label
+local LABEL_TO_TRACK_GAP = 8    -- space between label and knob
+local LABEL_FONT_HEIGHT = 14    -- approximate text height for layout math
+local TOOLTIP_HEIGHT = 24
+local TOOLTIP_GAP = 4
+local TOOLTIP_SIDE_GAP = 6
 
 local _PanelMeta = DanLib.MetaPanel
 local _ScrW = ScrW
 local _ScrH = ScrH
+local _Lerp = Lerp
 local _Color = Color
 local _IsColor = IsColor
 local _istable = istable
@@ -58,7 +62,7 @@ function PANEL:Init()
     self:SetMouseInputEnabled(true)
     self:SetCursor('arrow')
     self.Label = nil
-    self:SetTall(72)
+    self.LabelGap = LABEL_TO_TRACK_GAP
 
     self.Minimum = 0
     self.Maximum = 100
@@ -69,7 +73,6 @@ function PANEL:Init()
     self.SnapToMarks = false
     self.ShowPercent = true
     self.ShowValue = true
-    -- Nil color overrides let the active DanLib theme supply the defaults.
     self.FillColor = nil
     self.TrackColor = nil
     self.KnobColor = nil
@@ -93,28 +96,50 @@ function PANEL:Init()
     self.TooltipShadowY = nil
     self.TooltipShadowScreenW = nil
     self.TooltipShadowScreenH = nil
+
+    _PanelMeta.SetTall(self, self:GetContentHeight())
 end
 
--- Preserve enough room for the track, labels and optional title.
+-- Height the content actually needs.
+function PANEL:GetContentHeight()
+    local knobHalf = KNOB_HEIGHT / 2
+    if self.Label then
+        -- top pad + label height + gap + knob half + bottom pad
+        return LABEL_TOP_PAD + LABEL_FONT_HEIGHT + (self.LabelGap or LABEL_TO_TRACK_GAP) + knobHalf + TRACK_BOTTOM_PAD
+    end
+    return knobHalf + TRACK_BOTTOM_PAD
+end
+
 function PANEL:SetTall(height)
-    local minimumHeight = self.Label and MIN_LABELED_CONTROL_HEIGHT or MIN_CONTROL_HEIGHT
+    local minimumHeight = self:GetContentHeight()
     _PanelMeta.SetTall(self, _max(minimumHeight, _tonumber(height) or self:GetTall()))
     return self
 end
 
 function PANEL:SetSize(width, height)
-    local minimumHeight = self.Label and MIN_LABELED_CONTROL_HEIGHT or MIN_CONTROL_HEIGHT
+    local minimumHeight = self:GetContentHeight()
     _PanelMeta.SetSize(self, width, _max(minimumHeight, _tonumber(height) or self:GetTall()))
     return self
 end
 
 function PANEL:SetLabel(label)
     self.Label = (_isstring(label) and label ~= '') and label or nil
-    if (self.Label and self:GetTall() < MIN_LABELED_CONTROL_HEIGHT) then
-        _PanelMeta.SetTall(self, MIN_LABELED_CONTROL_HEIGHT)
+    local needed = self:GetContentHeight()
+    if (self:GetTall() < needed) then
+        _PanelMeta.SetTall(self, needed)
     end
     self:InvalidateLayout()
     return self
+end
+
+function PANEL:SetLabelGap(gap)
+    self.LabelGap = _max(0, _tonumber(gap) or LABEL_TO_TRACK_GAP)
+    self:InvalidateLayout()
+    return self
+end
+
+function PANEL:GetLabelGap()
+    return self.LabelGap
 end
 
 function PANEL:SetRange(minimum, maximum)
@@ -325,7 +350,7 @@ function PANEL:GetTooltipAlpha(now)
 
     now = now or _RealTime()
     local progress = _Clamp((now - self.TooltipFadeStart) / self.TooltipFadeDuration, 0, 1)
-    local alpha = Lerp(progress, self.TooltipFadeFrom, self.TooltipFadeTo)
+    local alpha = _Lerp(progress, self.TooltipFadeFrom, self.TooltipFadeTo)
     if (progress >= 1) then
         self.TooltipFadeStart = nil
         self.TooltipFadeFrom = self.TooltipFadeTo
@@ -340,7 +365,6 @@ function PANEL:GetTooltipTextWidth(text)
         self.TooltipCachedFont = self.ValueFont
         self.TooltipCachedWidth = DUtils:TextSize(text, self.ValueFont).w
     end
-
     return self.TooltipCachedWidth
 end
 
@@ -389,7 +413,6 @@ function PANEL:SetValue(value, quiet)
     if (not value or value ~= value) then
         return self
     end
-
     value = _Clamp(value, self.Minimum, self.Maximum)
 
     if (self.SnapToMarks and #self.Ticks > 0) then
@@ -436,7 +459,6 @@ function PANEL:GetFraction(value)
     if (range <= 0) then
         return 0
     end
-
     return _Clamp(((value or self.Value) - self.Minimum) / range, 0, 1)
 end
 
@@ -451,24 +473,39 @@ function PANEL:GetKnobPosition()
     return trackX + trackWidth * self:GetFraction(), self:GetTrackCenterY()
 end
 
+-- Track is anchored to the bottom of the panel.
 function PANEL:GetTrackCenterY()
-    if (self.Label) then
-        return LABELED_TRACK_CENTER_Y
-    end
-
     local height = self:GetTall()
-    if (height >= 72) then
-        return TRACK_CENTER_Y
+    return height - TRACK_BOTTOM_PAD - (KNOB_HEIGHT / 2)
+end
+
+-- Label is anchored to the TOP of the panel with a small fixed pad,
+-- and the track follows below it by LabelGap. This guarantees the label
+-- can never go above the panel no matter how tall the panel is.
+function PANEL:GetLabelY()
+    if self.Label then
+        return LABEL_TOP_PAD + LABEL_FONT_HEIGHT / 2
     end
-    -- Compact controls move the labels above the track to prevent clipping.
-    return _max(41, height - 13)
+    return 0
+end
+
+-- If a label exists, the track is placed LabelGap below the label;
+-- otherwise the track sits at the bottom.
+function PANEL:GetTrackCenterY()
+    local height = self:GetTall()
+    if self.Label then
+        local labelY = LABEL_TOP_PAD + LABEL_FONT_HEIGHT
+        local desired = labelY + (self.LabelGap or LABEL_TO_TRACK_GAP) + KNOB_HEIGHT / 2
+        local bottom = height - TRACK_BOTTOM_PAD - KNOB_HEIGHT / 2
+        return _min(desired, bottom)
+    end
+    return height - TRACK_BOTTOM_PAD - (KNOB_HEIGHT / 2)
 end
 
 function PANEL:IsCursorOnKnob(x, y)
     if (x == nil or y == nil) then
         x, y = self:CursorPos()
     end
-
     local knobX, knobY = self:GetKnobPosition()
     return x >= knobX - KNOB_WIDTH / 2 and x <= knobX + KNOB_WIDTH / 2 and y >= knobY - KNOB_HEIGHT / 2 and y <= knobY + KNOB_HEIGHT / 2
 end
@@ -492,7 +529,6 @@ function PANEL:GetDisplayValue(value)
 end
 
 function PANEL:OnValueChanged(value, oldValue)
-    -- Override this method or provide options.onChange in CreateLabeledSlider.
 end
 
 function PANEL:UpdateCursor(x, y)
@@ -556,7 +592,6 @@ end
 function PANEL:Paint(width, height)
     local trackX, trackWidth = self:GetTrackBounds()
     local centerY = self:GetTrackCenterY()
-    local labelsBelow = height >= 72
     local fraction = self:GetFraction()
     local knobCenterX = trackX + trackWidth * fraction
     local enabled = self:IsEnabled()
@@ -576,16 +611,14 @@ function PANEL:Paint(width, height)
     _RoundedBox(6, trackX, centerY - 2, trackWidth, 4, trackDrawColor)
     _RoundedBox(6, trackX, centerY - 2, trackWidth * fraction, 4, fillDrawColor)
 
-    if (self.Label) then
-        _SimpleText(self.Label, self.Font, trackX, 11, textDrawColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    if self.Label then
+        -- Label is anchored to the top, never clipped.
+        _SimpleText(self.Label, self.Font, trackX, self:GetLabelY(), textDrawColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     end
 
     for _, tick in _ipairs(self.Ticks) do
         local tickX = trackX + trackWidth * self:GetFraction(tick.value)
         local tickHeight = 8
-        if (not labelsBelow) then
-            tickHeight = _max(2, _min(7, height - centerY - 8))
-        end
         _RoundedBox(6, tickX - 1, centerY + 6, 2, tickHeight, tickDrawColor)
 
         local textAlign = TEXT_ALIGN_CENTER
@@ -595,44 +628,57 @@ function PANEL:Paint(width, height)
             textAlign = TEXT_ALIGN_RIGHT
         end
 
-        if (labelsBelow) then
-            -- Keep labels clearly below the tick marks when the panel has room.
-            _SimpleText(tick.label, self.Font, tickX, height - 2, textDrawColor, textAlign, TEXT_ALIGN_BOTTOM)
-        else
-            -- In compact rows, use the clear space above the track instead.
-            _SimpleText(tick.label, self.Font, tickX, centerY - 16, textDrawColor, textAlign, TEXT_ALIGN_CENTER)
-        end
+        _SimpleText(tick.label, self.Font, tickX, centerY - 18, textDrawColor, textAlign, TEXT_ALIGN_CENTER)
     end
 
-    -- Rounded pill-shaped white handle, matching the DanLib frame controls.
     _RoundedBox(KNOB_HEIGHT / 2, knobCenterX - KNOB_WIDTH / 2, centerY - KNOB_HEIGHT / 2, KNOB_WIDTH, KNOB_HEIGHT, knobDrawColor)
 
     local showTooltip = self.ShowValue and enabled and (self.Dragging or cursorOnKnob)
     local now = _RealTime()
     self:SetTooltipVisible(showTooltip, now)
-    local tooltipAlpha = self:GetTooltipAlpha(now)
 
+    local tooltipAlpha = self:GetTooltipAlpha(now)
     if (tooltipAlpha > 0) then
         local valueText = self:GetDisplayValue(self.Value)
         local textWidth = self:GetTooltipTextWidth(valueText)
         local bubbleWidth = textWidth + 16
-        local bubbleX = _Clamp(knobCenterX - bubbleWidth / 2, 0, _max(0, width - bubbleWidth))
+        local bubbleHeight = TOOLTIP_HEIGHT
+
+        -- Tooltip is anchored to the knob. Prefer above; if no room above,
+        -- draw beside the knob so it never leaves the knob.
+        local spaceAbove = centerY - (KNOB_HEIGHT / 2) - TOOLTIP_GAP
+        local bubbleX, bubbleY
+
+        if (spaceAbove >= bubbleHeight) then
+            bubbleY = centerY - (KNOB_HEIGHT / 2) - TOOLTIP_GAP - bubbleHeight
+            bubbleX = knobCenterX - bubbleWidth / 2
+        else
+            bubbleY = centerY - bubbleHeight / 2
+            local leftX = knobCenterX - (KNOB_WIDTH / 2) - TOOLTIP_SIDE_GAP - bubbleWidth
+            local rightX = knobCenterX + (KNOB_WIDTH / 2) + TOOLTIP_SIDE_GAP
+            if (leftX >= 0) then
+                bubbleX = leftX
+            elseif (rightX + bubbleWidth <= width) then
+                bubbleX = rightX
+            else
+                bubbleX = knobCenterX - bubbleWidth / 2
+            end
+        end
+
+        bubbleX = _Clamp(bubbleX, 0, _max(0, width - bubbleWidth))
+
         local tooltipColor = self:GetTooltipBackgroundColor()
         local valueTextColor = self:GetTooltipTextColor()
-        local bubbleY = self.Label and 26 or 2
-        local bubbleHeight = labelsBelow and 24 or 18
         local screenX, screenY = self:LocalToScreen(bubbleX, bubbleY)
         local fade = tooltipAlpha / 255
         local bubbleAlpha = _floor(245 * fade)
         local shadowAlpha = _floor(255 * fade)
         local textAlpha = _floor(255 * fade)
 
-        -- Reuse the blurred shadow while the tooltip stays in the same place.
         self:UpdateTooltipShadowCache(screenX, screenY)
         DanLib.DrawShadow:Begin(self.TooltipShadowId)
         DUtils:DrawRoundedBox(screenX, screenY, bubbleWidth, bubbleHeight, withAlpha(tooltipColor, bubbleAlpha))
         DanLib.DrawShadow:End(1, 1, 1, shadowAlpha, 0, 0, false, bubbleWidth, bubbleHeight, self.TooltipShadowId)
-
         _SimpleText(valueText, self.ValueFont, bubbleX + bubbleWidth / 2, bubbleY + bubbleHeight / 2, withAlpha(valueTextColor, textAlpha), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     end
 
@@ -642,10 +688,6 @@ end
 PANEL:SetBase('EditablePanel')
 PANEL:Register('DanLib.UI.LabeledSlider')
 
---- Creates a labeled horizontal slider.
--- @param parent (Panel|nil): Parent VGUI panel.
--- @param options (table): label, min, max, value, step, ticks, snapToMarks, onChange and style options.
--- @return Panel: DanLib.UI.LabeledSlider instance.
 function DBase.CreateLabeledSlider(parent, options)
     parent = _IsValid(parent) and parent or nil
     options = _istable(options) and options or { }
@@ -659,12 +701,10 @@ function DBase.CreateLabeledSlider(parent, options)
     slider:SetShowPercent(options.showPercent ~= false)
     slider:SetShowValue(options.showValue ~= false)
 
-    -- Helper to check if key exists in options table
     local function hasKey(key)
         return options[key] ~= nil
     end
 
-    -- Helper function to normalize options (supports both nil and {nil} formats)
     local function normalizeOption(opt)
         return type(opt) == 'table' and opt or { opt }
     end
@@ -673,63 +713,66 @@ function DBase.CreateLabeledSlider(parent, options)
         slider:SetLabel(options.label)
     end
 
-    if hasKey('pos') then
+    if hasKey('labelGap') then
+        slider:SetLabelGap(options.labelGap)
+    end
+
+    if hasKey('fillColor') then
         slider:SetFillColor(options.fillColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('activeColor') then
         slider:SetActiveColor(options.activeColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('trackColor') then
         slider:SetTrackColor(options.trackColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('knobColor') then
         slider:SetKnobColor(options.knobColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('textColor') then
         slider:SetTextColor(options.textColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('labelColor') then
         slider:SetLabelColor(options.labelColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('tickColor') then
         slider:SetTickColor(options.tickColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('tooltipColor') then
         slider:SetTooltipColor(options.tooltipColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('tooltipBackgroundColor') then
         slider:SetTooltipBackgroundColor(options.tooltipBackgroundColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('valueTextColor') then
         slider:SetValueTextColor(options.valueTextColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('tooltipTextColor') then
         slider:SetTooltipTextColor(options.tooltipTextColor)
     end
 
-    if hasKey('pos') then
+    if hasKey('font') then
         slider:SetFont(options.font)
     end
 
-    if hasKey('pos') then
+    if hasKey('valueFont') then
         slider:SetValueFont(options.valueFont)
     end
 
-    if hasKey('pos') then
+    if hasKey('formatValue') then
         slider:SetValueFormatter(options.formatValue)
     end
 
-    --  Docking / position / size
     if hasKey('dock') then
         local dock = normalizeOption(options.dock)
         if dock[1] then
@@ -754,6 +797,9 @@ function DBase.CreateLabeledSlider(parent, options)
         slider:SetWide(options.wide)
     end
 
+    if hasKey('height') then
+        slider:SetTall(options.height)
+    end
     if hasKey('tall') then
         slider:SetTall(options.tall)
     end
